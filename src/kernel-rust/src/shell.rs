@@ -54,18 +54,18 @@ impl Shell {
             "PATH".to_string(),
             "/usr/local/bin:/usr/bin:/bin".to_string(),
         );
-        env.insert("HOME".to_string(), "/root".to_string());
+        env.insert("HOME".to_string(), "/home/trymon".to_string());
         env.insert("TERM".to_string(), "xterm-256color".to_string());
         env.insert("SHELL".to_string(), "/bin/bash".to_string());
-        env.insert("USER".to_string(), "root".to_string());
+        env.insert("USER".to_string(), "trymon".to_string());
         env.insert("LANG".to_string(), "C.UTF-8".to_string());
-        env.insert("LOGNAME".to_string(), "root".to_string());
-        env.insert("PWD".to_string(), "/".to_string());
+        env.insert("LOGNAME".to_string(), "trymon".to_string());
+        env.insert("PWD".to_string(), "/home/trymon".to_string());
         env.insert("SHLVL".to_string(), "1".to_string());
 
         Self {
-            prompt: "root@trymon:/# ".to_string(),
-            user: "root".to_string(),
+            prompt: "trymon@trymon:~$ ".to_string(),
+            user: "trymon".to_string(),
             hostname: "trymon".to_string(),
             history: Vec::new(),
             history_position: 0,
@@ -83,8 +83,7 @@ impl Shell {
     /// Update prompt based on current working directory
     pub fn update_prompt(&mut self, vfs: &VirtualFileSystem) {
         let cwd = vfs.cwd();
-        let display_path = if cwd == "/root"
-            || cwd == self.env.get("HOME").map(|s| s.as_str()).unwrap_or("/root")
+        let display_path = if cwd == self.env.get("HOME").map(|s| s.as_str()).unwrap_or("/home/trymon")
         {
             "~".to_string()
         } else if let Some(home) = self.env.get("HOME") {
@@ -348,28 +347,34 @@ impl Shell {
 
     /// Tab completion helper
     fn tab_complete(&self, input: &str, vfs: &VirtualFileSystem) -> String {
-        let input_lower = input.to_lowercase();
+        // If there's no space, we might be completing a command
+        if !input.contains(' ') {
+            let input_lower = input.to_lowercase();
+            let commands = vec![
+                "ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv", "chmod", "chown",
+                "grep", "find", "head", "tail", "wc", "sort", "uniq", "ps", "kill", "whoami", "uname",
+                "date", "env", "export", "unset", "alias", "unalias", "history", "clear", "help", "which", "file",
+                "stat", "sudo", "apt", "trym", "neofetch", "trym-fetch", "top", "true", "false", "exit",
+                "source", "seq", "tee", "xargs", "basename", "dirname", "realpath", "ln", "readlink",
+                "tree", "du", "df", "free", "uptime", "id", "hostname", "yes"
+            ];
 
-        // Try commands first
-        let commands = vec![
-            "ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv", "chmod", "chown",
-            "grep", "find", "head", "tail", "wc", "sort", "uniq", "ps", "kill", "whoami", "uname",
-            "date", "env", "export", "unset", "alias", "history", "clear", "help", "which", "file",
-            "stat",
-        ];
+            let matches: Vec<&str> = commands
+                .iter()
+                .filter(|&&cmd| cmd.starts_with(&input_lower))
+                .copied()
+                .collect();
 
-        let matches: Vec<&str> = commands
-            .iter()
-            .filter(|&&cmd| cmd.starts_with(&input_lower))
-            .copied()
-            .collect();
-
-        if matches.len() == 1 {
-            return matches[0].to_string();
+            if matches.len() == 1 {
+                return matches[0].to_string();
+            }
         }
 
-        // Try file/directory completion
-        if let Some(completed) = vfs.complete_path(input) {
+        // Try file/directory completion using the last word
+        let last_space = input.rfind(' ').map(|i| i + 1).unwrap_or(0);
+        let partial = &input[last_space..];
+
+        if let Some(completed) = vfs.complete_path(partial) {
             return completed;
         }
 
@@ -506,19 +511,23 @@ impl Shell {
         // Handle redirection if specified
         if let Some(ref file_path) = redirect_file {
             let expanded_path = self.expand_variables(file_path);
+            let resolved_path = match vfs.resolve_path(&expanded_path) {
+                Ok(p) => p,
+                Err(e) => return format!("echo: write error: {}\n", e),
+            };
             if append_mode {
                 // Read existing content and append
-                let existing = vfs.read_file(&expanded_path).unwrap_or_default();
+                let existing = vfs.read_file(&resolved_path).unwrap_or_default();
                 let mut content = String::from_utf8_lossy(&existing).to_string();
                 content.push_str(&output);
-                match vfs.write_file(&expanded_path, content.into_bytes()) {
+                match vfs.write_file(&resolved_path, content.into_bytes()) {
                     Ok(_) => String::new(),
-                    Err(e) => format!("{}: {}\n", file_path, e),
+                    Err(e) => format!("echo: write error: {}\n", e),
                 }
             } else {
-                match vfs.write_file(&expanded_path, output.clone().into_bytes()) {
+                match vfs.write_file(&resolved_path, output.clone().into_bytes()) {
                     Ok(_) => String::new(),
-                    Err(e) => format!("{}: {}\n", file_path, e),
+                    Err(e) => format!("echo: write error: {}\n", e),
                 }
             }
         } else {
@@ -726,7 +735,15 @@ impl Shell {
             }
         }
 
-        match vfs.list_directory(path) {
+        let resolved_path = match vfs.resolve_path(path) {
+            Ok(p) => p,
+            Err(e) => {
+                self.last_exit_code = 1;
+                return format!("ls: {}: {}\n", path, e);
+            }
+        };
+
+        match vfs.list_directory(&resolved_path) {
             Ok(files) => {
                 let mut output = String::new();
                 let filtered: Vec<_> = files
@@ -777,8 +794,18 @@ impl Shell {
             .get(0)
             .copied()
             .unwrap_or(self.env.get("HOME").map(|s| s.as_str()).unwrap_or("/"));
-        match vfs.chdir(path) {
+        
+        let resolved_path = match vfs.resolve_path(path) {
+            Ok(p) => p,
+            Err(e) => {
+                self.last_exit_code = 1;
+                return format!("cd: {}: {}\n", path, e);
+            }
+        };
+
+        match vfs.chdir(&resolved_path) {
             Ok(_) => {
+                self.env.insert("PWD".to_string(), resolved_path);
                 self.last_exit_code = 0;
                 String::new()
             }
@@ -817,7 +844,16 @@ impl Shell {
             .collect();
 
         for path in files {
-            match vfs.read_file(path) {
+            let resolved_path = match vfs.resolve_path(path) {
+                Ok(p) => p,
+                Err(e) => {
+                    self.last_exit_code = 1;
+                    output.push_str(&format!("cat: {}: {}\n", path, e));
+                    continue;
+                }
+            };
+
+            match vfs.read_file(&resolved_path) {
                 Ok(content) => {
                     let text = String::from_utf8_lossy(&content);
                     if show_numbers {
@@ -890,9 +926,17 @@ impl Shell {
 
         let mut output = String::new();
         for path in paths {
+            let resolved_path = match vfs.resolve_path(path) {
+                Ok(p) => p,
+                Err(e) => {
+                    self.last_exit_code = 1;
+                    output.push_str(&format!("mkdir: {}: {}\n", path, e));
+                    continue;
+                }
+            };
             if parents {
                 // Create parent directories as needed
-                let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+                let parts: Vec<&str> = resolved_path.split('/').filter(|p| !p.is_empty()).collect();
                 let mut current = String::new();
                 for part in parts {
                     current.push('/');
@@ -909,7 +953,7 @@ impl Shell {
                     }
                 }
             } else {
-                match vfs.create_directory(path) {
+                match vfs.create_directory(&resolved_path) {
                     Ok(_) => {
                         self.last_exit_code = 0;
                     }
@@ -933,14 +977,23 @@ impl Shell {
 
         let mut output = String::new();
         for path in args.iter().filter(|&&arg| !arg.starts_with('-')) {
-            match vfs.read_file(path) {
+            let resolved_path = match vfs.resolve_path(path) {
+                Ok(p) => p,
+                Err(e) => {
+                    self.last_exit_code = 1;
+                    output.push_str(&format!("touch: {}: {}\n", path, e));
+                    continue;
+                }
+            };
+            
+            match vfs.read_file(&resolved_path) {
                 Ok(_) => {
                     // File exists, update timestamp (simplified: do nothing)
                     self.last_exit_code = 0;
                 }
                 Err(_) => {
                     // Create new file
-                    match vfs.create_empty_file(path) {
+                    match vfs.create_empty_file(&resolved_path) {
                         Ok(_) => self.last_exit_code = 0,
                         Err(e) => {
                             self.last_exit_code = 1;
@@ -979,14 +1032,25 @@ impl Shell {
 
         let mut output = String::new();
         for path in paths {
-            match vfs.delete(path) {
+            let resolved_path = match vfs.resolve_path(path) {
+                Ok(p) => p,
+                Err(e) => {
+                    self.last_exit_code = 1;
+                    if !force {
+                        output.push_str(&format!("rm: cannot remove '{}': {}\n", path, e));
+                    }
+                    continue;
+                }
+            };
+
+            match vfs.delete(&resolved_path) {
                 Ok(_) => {
                     self.last_exit_code = 0;
                 }
                 Err(e) => {
                     if recursive {
                         // Try recursive delete
-                        match vfs.delete_recursive(path) {
+                        match vfs.delete_recursive(&resolved_path) {
                             Ok(_) => {
                                 self.last_exit_code = 0;
                             }
@@ -1618,6 +1682,10 @@ impl Shell {
                 let key = &arg[..eq_pos];
                 let value = &arg[eq_pos + 1..];
                 self.env.insert(key.to_string(), value.to_string());
+                // Sync shell user when USER env var is updated
+                if key == "USER" {
+                    self.user = value.to_string();
+                }
             } else {
                 // Just mark as exported (value empty)
                 self.env.insert(arg.to_string(), String::new());

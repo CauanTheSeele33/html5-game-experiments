@@ -155,6 +155,10 @@ pub struct ProcessInfo {
     pub signal_handlers: HashMap<i32, SignalAction>,
     /// Pipe ID if connected via pipe
     pub pipe_id: Option<String>,
+    /// External-managed process (e.g. TEM app run by the JS sandbox).
+    /// Such processes report real metrics via `report_metrics` and are
+    /// skipped by the simulated `tick` fluctuation.
+    pub external: bool,
 }
 
 /// Process Manager subsystem
@@ -223,6 +227,7 @@ impl ProcessManager {
             pending_signals: Vec::new(),
             signal_handlers: HashMap::new(),
             pipe_id: None,
+            external: false,
         };
 
         self.processes.insert(init_pid, init);
@@ -290,6 +295,7 @@ impl ProcessManager {
             pending_signals: Vec::new(),
             signal_handlers: HashMap::new(),
             pipe_id: None,
+            external: false,
         };
 
         // Extract binary to filesystem
@@ -391,6 +397,7 @@ impl ProcessManager {
             pending_signals: Vec::new(),
             signal_handlers: HashMap::new(),
             pipe_id: None,
+            external: false,
         };
 
         self.processes.insert(pid.clone(), process.clone());
@@ -480,6 +487,12 @@ impl ProcessManager {
     pub fn tick(&mut self, uptime: u64) {
         for process in self.processes.values_mut() {
             if process.state == ProcessState::Running {
+                // External processes (TEM apps) report real metrics via
+                // `report_metrics`; do not fabricate numbers for them.
+                if process.external {
+                    continue;
+                }
+
                 // Simulate CPU and memory fluctuations
                 // Use kernel uptime as seed to avoid relying on system clock during WASM tick
                 let seed = uptime.wrapping_add(process.start_time as u64);
@@ -500,6 +513,44 @@ impl ProcessManager {
                 }
             }
         }
+    }
+
+    /// Set a single environment variable on a process (used by the engine to
+    /// attach a run token, and by the JS runtime to correlate executions).
+    pub fn set_env(&mut self, pid: &str, key: &str, value: String) -> Result<()> {
+        let process = self
+            .processes
+            .get_mut(pid)
+            .ok_or_else(|| KernelError::ProcessNotFound(pid.to_string()))?;
+        process.env.insert(key.to_string(), value);
+        Ok(())
+    }
+
+    /// Report real metrics for an external (TEM) process from the JS runtime.
+    /// Replaces the fabricated numbers with observed truth.
+    pub fn report_metrics(
+        &mut self,
+        pid: &str,
+        cpu_usage: f64,
+        memory_usage: u64,
+        stdout_delta: &str,
+    ) -> Result<()> {
+        let process = self
+            .processes
+            .get_mut(pid)
+            .ok_or_else(|| KernelError::ProcessNotFound(pid.to_string()))?;
+        if !process.external {
+            return Err(KernelError::ExecutionError(format!(
+                "Process {} is not external-managed; metrics not accepted",
+                pid
+            )));
+        }
+        process.cpu_usage = cpu_usage;
+        process.memory_usage = memory_usage;
+        if !stdout_delta.is_empty() {
+            process.stdout.push_str(stdout_delta);
+        }
+        Ok(())
     }
 
     // ============================================================
@@ -709,5 +760,25 @@ impl ProcessManager {
         env.insert("TRMON_SANDBOX".to_string(), "1".to_string());
 
         env
+    }
+}
+
+impl ProcessManager {
+    /// Register a process managed externally (e.g. Trymon Engine Machine)
+    pub fn register_external_process(&mut self, process: ProcessInfo) -> Result<()> {
+        if !self.initialized {
+            return Err(KernelError::ExecutionError(
+                "ProcessManager not initialized".into(),
+            ));
+        }
+        let running_count = self.running_count();
+        if running_count >= self.max_processes as usize {
+            return Err(KernelError::ExecutionError(format!(
+                "Maximum process limit reached ({})",
+                self.max_processes
+            )));
+        }
+        self.processes.insert(process.pid.clone(), process);
+        Ok(())
     }
 }

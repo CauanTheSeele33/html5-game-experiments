@@ -126,8 +126,8 @@ export function DashboardView({
             <button className="quick-action" onClick={() => onNavigate('binaries')}>
               <Upload size={20} />
               <div className="action-text">
-                <span>Upload Binary</span>
-                <small>Add .AppImage, .deb, or .rpm</small>
+                <span>Upload Package</span>
+                <small>Instale pacotes .trymon</small>
               </div>
             </button>
             <button className="quick-action" onClick={() => onNavigate('terminal')}>

@@ -23,6 +23,8 @@ import SyncApp from '../abstract-software-trymon/applications-trymon/SyncApp';
 import EditorApp from '../abstract-software-trymon/applications-trymon/EditorApp';
 import { TrymonAppRunner } from '../abstract-software-trymon/applications-trymon/TrymonAppRunner';
 import { IdeApp } from '../abstract-software-trymon/applications-trymon/IdeApp';
+import IframeApp from '../abstract-software-trymon/applications-trymon/IframeApp';
+import GamesApp from '../abstract-software-trymon/applications-trymon/GamesApp';
 import { useEmulator } from './hooks/useEmulator';
 import { useKernelState, useKernelBinaries, useTrymonApps } from './hooks/useKernelState';
 import { ContextMenu, ContextMenuItem } from './components/ContextMenu';
@@ -35,7 +37,7 @@ import { RemoteCursor } from './components/RemoteCursor';
 import { saveConfig, loadConfig } from './services/persistence';
 import { getTrashCount } from './services/trashService';
 import * as kernel from './services/kernelService';
-import { Globe, Terminal, FolderOpen, Settings, Activity, FileCode, X, Minus, Square, Maximize2, Trash2, Plus, RefreshCw, Info, Image as ImageIcon, Search, Power, User, Package, FileText, FolderPlus, ChevronRight, Share2, Edit3, ExternalLink, Code } from 'lucide-react';
+import { Globe, Terminal, FolderOpen, Settings, Activity, FileCode, X, Minus, Square, Maximize2, Trash2, Plus, RefreshCw, Info, Image as ImageIcon, Search, Power, User, Package, FileText, FolderPlus, ChevronRight, Share2, Edit3, ExternalLink, Code, Box, Swords, Gamepad2 } from 'lucide-react';
 
 interface WindowPosition {
   x: number;
@@ -240,7 +242,11 @@ export default function App() {
     'sync': { title: 'Sessão Remota', icon: <Share2 size={16} /> },
     'editor': { title: 'Editor de Texto', icon: <FileText size={16} /> },
     'ide': { title: 'Trymon Studio', icon: <Code size={16} /> },
-    'trymon-runner': { title: 'Trymon Engine', icon: <Package size={16} /> }
+    'trymon-runner': { title: 'Trymon Engine', icon: <Package size={16} /> },
+    'amond': { title: 'Amond 3D', icon: <Box size={16} /> },
+    'lepus': { title: 'Lepus Fight Engine', icon: <Swords size={16} /> },
+    'games': { title: 'Central de Jogos', icon: <Gamepad2 size={16} /> },
+    'iframe-game': { title: 'Jogo', icon: <Gamepad2 size={16} /> }
   };
 
   const openApp = useCallback((appId: string, options: { newInstance?: boolean; initialProps?: any; broadcast?: boolean } = {}) => {
@@ -300,7 +306,7 @@ export default function App() {
         />
       );
     } else if (appId === 'binaries') {
-      content = <BinariesApp onDelete={handleDelete} onContextMenu={handleContextMenu} />;
+      content = <BinariesApp onDelete={handleDelete} onContextMenu={handleContextMenu} onOpenNewWindow={(newAppId, props) => openApp(newAppId, { newInstance: true, initialProps: props })} />;
     } else if (appId === 'settings') {
       content = <SettingsApp userName={userName} onUserNameChange={handleUserNameChange} />;
     } else if (appId === 'monitor') {
@@ -320,29 +326,45 @@ export default function App() {
       content = (
         <TrymonAppRunner 
           filePath={initialProps?.filePath || ''}
+          processPid={initialProps?.processPid}
           onTitleChange={(title) => updateWindowTitle(instanceId, title)}
           onCloseWindow={() => closeWindow(instanceId)}
         />
       );
+    } else if (appId === 'amond') {
+      content = <IframeApp url="https://amond-3d.vercel.app/" />;
+    } else if (appId === 'lepus') {
+      content = <IframeApp url="https://lepus-fight-ts.vercel.app/" />;
+    } else if (appId === 'games') {
+      content = <GamesApp onOpenNewWindow={(newAppId, props) => openApp(newAppId, { newInstance: true, initialProps: props })} />;
+    } else if (appId === 'iframe-game') {
+      // Allow dynamic title for generic iframe games
+      meta.title = initialProps?.title || 'Jogo';
+      content = <IframeApp url={initialProps?.url || ''} />;
     }
 
     const offset = (windows.length % 8) * 30;
-    const newWindow: Window = {
-      id: instanceId,
-      appId,
-      title: meta.title,
-      icon: meta.icon,
-      content,
-      isMinimized: false,
-      isMaximized: false,
-      position: { x: 80 + offset, y: 60 + offset },
-      size: { width: 900, height: 600 },
-      zIndex: 500 + windows.length,
-      minSize: { width: 420, height: 300 },
-      resizable: true
-    };
+    setWindows(prev => {
+      const currentMaxZ = prev.length > 0 ? Math.max(...prev.map(w => w.zIndex)) : 500;
+      
+      const newWindow: Window = {
+        id: instanceId,
+        appId,
+        title: meta.title,
+        icon: meta.icon,
+        content,
+        isMinimized: false,
+        isMaximized: true, // By default, open maximized per user request
+        position: { x: 80 + offset, y: 60 + offset },
+        size: { width: 900, height: 600 },
+        zIndex: currentMaxZ + 1, // Ensure new window is always on top
+        minSize: { width: 420, height: 300 },
+        resizable: true
+      };
 
-    setWindows(prev => [...prev, newWindow]);
+      return [...prev, newWindow];
+    });
+
     setActiveWindowId(instanceId);
 
     if (shouldBroadcast) {
@@ -475,12 +497,15 @@ export default function App() {
       { id: 'trash', label: 'Lixeira', icon: <Trash2 size={32} />, badge: trashCount > 0 ? trashCount : undefined, onClick: () => openApp('trash'), x: MARGIN + GRID_X, y: MARGIN },
       { id: 'binaries', label: 'Binários', icon: <FileCode size={32} />, onClick: () => openApp('binaries'), x: MARGIN + GRID_X * 2, y: MARGIN },
       { id: 'monitor', label: 'Monitor', icon: <Activity size={32} />, onClick: () => openApp('monitor'), x: MARGIN + GRID_X * 3, y: MARGIN },
+      { id: 'games', label: 'Jogos', icon: <Gamepad2 size={32} />, onClick: () => openApp('games'), x: MARGIN + GRID_X * 4, y: MARGIN },
       { id: 'files', label: 'Arquivos', icon: <FolderOpen size={32} />, onClick: () => openApp('files'), x: MARGIN, y: MARGIN + GRID_Y },
       { id: 'browser', label: 'Navegador', icon: <Globe size={32} />, onClick: () => openApp('browser'), x: MARGIN + GRID_X, y: MARGIN + GRID_Y },
       { id: 'sync', label: 'Sessão Remota', icon: <Share2 size={32} />, onClick: () => openApp('sync'), x: MARGIN + GRID_X * 2, y: MARGIN + GRID_Y },
       { id: 'settings', label: 'Configurações', icon: <Settings size={32} />, onClick: () => openApp('settings'), x: MARGIN + GRID_X * 3, y: MARGIN + GRID_Y },
       { id: 'editor', label: 'Editor', icon: <FileText size={32} />, onClick: () => openApp('editor'), x: MARGIN, y: MARGIN + GRID_Y * 2 },
-      { id: 'ide', label: 'Trymon Studio IDE', icon: <Code size={32} />, onClick: () => openApp('ide'), x: MARGIN + GRID_X, y: MARGIN + GRID_Y * 2 }
+      { id: 'ide', label: 'Trymon Studio IDE', icon: <Code size={32} />, onClick: () => openApp('ide'), x: MARGIN + GRID_X, y: MARGIN + GRID_Y * 2 },
+      { id: 'amond', label: 'Amond 3D', icon: <Box size={32} />, onClick: () => openApp('amond'), x: MARGIN + GRID_X * 2, y: MARGIN + GRID_Y * 2 },
+      { id: 'lepus', label: 'Lepus Engine', icon: <Swords size={32} />, onClick: () => openApp('lepus'), x: MARGIN + GRID_X * 3, y: MARGIN + GRID_Y * 2 }
     ];
 
     // Add installed Trymon apps as desktop icons
@@ -1305,8 +1330,8 @@ export default function App() {
 
               <div className="start-footer">
                 <div className="power-option">
-                  <div className={`status-dot ${kernelState.tvm_error ? 'error' : (kernelState.tvm_ready ? 'running' : '')}`} />
-                  <span>{kernelState.tvm_error ? `TVM Erro` : (kernelState.tvm_ready ? 'TVM Ativo' : 'TVM Carregando...')}</span>
+                  <div className={`status-dot ${kernelState.tem_error ? 'error' : (kernelState.tem_ready ? 'running' : '')}`} />
+                  <span>{kernelState.tem_error ? `TEM Erro` : (kernelState.tem_ready ? 'TEM Ativo' : 'TEM Carregando...')}</span>
                 </div>
               </div>
             </div>

@@ -30,7 +30,7 @@ export function BinariesView({
         <div>
           <h1>Binary Manager</h1>
           <p className="header-subtitle">
-            Upload and manage Linux binaries (.AppImage, .deb, .rpm)
+            Instale e gerencie pacotes nativos .trymon do Trymon OS
           </p>
         </div>
       </div>

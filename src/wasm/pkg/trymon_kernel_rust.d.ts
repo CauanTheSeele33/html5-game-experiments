@@ -92,6 +92,12 @@ export function api_read_from_pipe(pipe_id: string, max_bytes: number): Uint8Arr
 export function api_rename(src: string, dst: string): string;
 
 /**
+ * Report real metrics for an external (TEM) process from the JS runtime.
+ * This replaces fabricated numbers with observed truth for the hybrid model.
+ */
+export function api_report_process_metrics(pid: string, cpu_usage: number, memory_usage: bigint, stdout_delta: string): void;
+
+/**
  * Resolve a path (handles ./, ../, ~, symlinks)
  */
 export function api_resolve_path(path: string): string;
@@ -151,115 +157,40 @@ export function api_write_file(path: string, data: Uint8Array): string;
  */
 export function api_write_to_pipe(pipe_id: string, data: Uint8Array): void;
 
-/**
- * Execute a loaded binary
- */
 export function kernel_execute_binary(binary_id: string): string;
 
-/**
- * Export the current VFS state as a JSON string
- */
 export function kernel_export_vfs(): string;
 
-/**
- * Get terminal output from a process
- */
 export function kernel_get_output(process_id: string): string;
 
-/**
- * Import a VFS state from a JSON string
- */
 export function kernel_import_vfs(json: string): void;
 
-/**
- * Initialize the TRYMON kernel
- */
 export function kernel_init(): void;
 
-/**
- * List all running processes
- */
 export function kernel_list_processes(): string;
 
-/**
- * Load a binary file into the kernel
- */
 export function kernel_load_binary(name: string, data: Uint8Array): string;
 
-/**
- * Send input to a process
- */
 export function kernel_send_input(process_id: string, input: string): void;
 
-/**
- * Get kernel status
- */
 export function kernel_status(): string;
 
-/**
- * Stop a running process
- */
 export function kernel_stop_process(process_id: string): void;
 
 /**
- * Install a loaded .trymon package
+ * Install a native .trymon package
  */
-export function kernel_trymon_install(binary_id: string): string;
+export function tem_install_package(manifest_json: string, zip_data: Uint8Array): string;
 
 /**
  * List all installed Trymon apps
  */
-export function kernel_trymon_list_apps(): string;
+export function tem_list_apps(): string;
 
 /**
  * Run an installed Trymon app
  */
-export function kernel_trymon_run_app(app_id: string): string;
-
-/**
- * Execute a .trymon package directly (Execute mode)
- */
-export function trymon_execute_package(binary_id: string): string;
-
-/**
- * Install a TVM bytecode package (Install mode)
- */
-export function trymon_install_tvm(package_id: string, name: string): string;
-
-/**
- * Compile ELF binary to TVM bytecode
- */
-export function tvm_compile_elf(elf_data: Uint8Array, name: string): string;
-
-/**
- * Execute a loaded TVM package
- */
-export function tvm_execute(package_id: string): string;
-
-/**
- * Export a loaded TVM package as .trymon binary data (returns base64)
- */
-export function tvm_export_package(package_id: string): Uint8Array;
-
-/**
- * Initialize the TVM subsystem
- */
-export function tvm_init(): void;
-
-/**
- * Check if TVM is initialized
- */
-export function tvm_is_initialized(): boolean;
-
-/**
- * Load a TVM bytecode package (.trymon format v2)
- */
-export function tvm_load(data: Uint8Array): string;
-
-/**
- * Get TVM sandbox status
- */
-export function tvm_sandbox_status(): string;
+export function tem_run_app(app_id: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -283,6 +214,7 @@ export interface InitOutput {
     readonly api_read_file: (a: number, b: number) => [number, number, number, number];
     readonly api_read_from_pipe: (a: number, b: number, c: number) => [number, number, number, number];
     readonly api_rename: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly api_report_process_metrics: (a: number, b: number, c: number, d: bigint, e: number, f: number) => [number, number];
     readonly api_resolve_path: (a: number, b: number) => [number, number, number, number];
     readonly api_rollback_transaction: () => [number, number];
     readonly api_send_input: (a: number, b: number, c: number, d: number) => [number, number];
@@ -299,24 +231,15 @@ export interface InitOutput {
     readonly kernel_export_vfs: () => [number, number, number, number];
     readonly kernel_import_vfs: (a: number, b: number) => [number, number];
     readonly kernel_init: () => [number, number];
+    readonly kernel_list_processes: () => [number, number];
     readonly kernel_load_binary: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly kernel_status: () => [number, number];
-    readonly kernel_trymon_install: (a: number, b: number) => [number, number, number, number];
-    readonly kernel_trymon_list_apps: () => [number, number];
-    readonly kernel_trymon_run_app: (a: number, b: number) => [number, number, number, number];
-    readonly trymon_execute_package: (a: number, b: number) => [number, number, number, number];
-    readonly trymon_install_tvm: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly tvm_compile_elf: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly tvm_execute: (a: number, b: number) => [number, number, number, number];
-    readonly tvm_export_package: (a: number, b: number) => [number, number, number, number];
-    readonly tvm_init: () => [number, number];
-    readonly tvm_is_initialized: () => number;
-    readonly tvm_load: (a: number, b: number) => [number, number, number, number];
-    readonly tvm_sandbox_status: () => [number, number];
+    readonly tem_install_package: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly tem_list_apps: () => [number, number];
+    readonly tem_run_app: (a: number, b: number) => [number, number, number, number];
     readonly kernel_stop_process: (a: number, b: number) => [number, number];
     readonly kernel_get_output: (a: number, b: number) => [number, number];
     readonly kernel_send_input: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly kernel_list_processes: () => [number, number];
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;

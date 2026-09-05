@@ -3,7 +3,7 @@ import Editor from '@monaco-editor/react';
 import { transform } from 'sucrase';
 import { zipSync, strToU8 } from 'fflate';
 import * as kernel from '../../interface/services/kernelService';
-import { Package, FileCode, Code, Settings } from 'lucide-react';
+import { Package, FileCode, Code, Settings, X } from 'lucide-react';
 
 interface IdeAppProps {
   onTitleChange?: (title: string) => void;
@@ -28,12 +28,21 @@ export const IdeApp: React.FC<IdeAppProps> = ({ onTitleChange }) => {
   const [appName, setAppName] = useState('Meu App');
   const [isBuilding, setIsBuilding] = useState(false);
 
+  const [toast, setToast] = useState<{message: string, isError: boolean} | null>(null);
+
   // Trigger title change on mount
   React.useEffect(() => {
     if (onTitleChange) {
       onTitleChange(`Trymon Studio - ${appName}`);
     }
   }, [appName, onTitleChange]);
+
+  const showToast = (message: string, isError: boolean = false) => {
+    setToast({ message, isError });
+    setTimeout(() => {
+      setToast(null);
+    }, 4000);
+  };
 
   const handleExport = () => {
     setIsBuilding(true);
@@ -65,39 +74,50 @@ export const IdeApp: React.FC<IdeAppProps> = ({ onTitleChange }) => {
         kernel.writeBinaryFile(desktopPath, zippedBuffer); // Write data
         kernel.saveVFSState(); // Persist
 
-        window.alert(`App ${appName} exportado para o Desktop!`);
+        showToast(`App "${appName}" compilado no Desktop!`, false);
       } catch (err: any) {
         console.error(err);
-        window.alert(`Erro ao compilar: ${err.message}`);
+        showToast(`Erro ao compilar: ${err.message}`, true);
       } finally {
         setIsBuilding(false);
       }
-    }, 100); // Small timeout to allow UI update for isBuilding state
+    }, 200); // Small timeout to allow UI update for isBuilding state
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#1e1e1e] text-white font-sans">
+    <div className="ide-app-root">
+      {/* Toast Notification */}
+      {toast && (
+        <div className="ide-toast-container">
+          <div className={`ide-toast ${toast.isError ? 'error' : ''}`}>
+            {toast.isError ? <X size={16} /> : <Package size={16} />}
+            <span>{toast.message}</span>
+          </div>
+        </div>
+      )}
+
       {/* Toolbar */}
-      <div className="h-12 border-b border-gray-700 bg-[#252526] flex items-center px-4 justify-between select-none">
-        <div className="flex items-center gap-2">
-          <Code size={18} className="text-blue-400" />
-          <span className="font-semibold text-sm">Trymon Studio</span>
+      <div className="ide-toolbar">
+        <div className="ide-toolbar-left">
+          <Code size={18} className="ide-toolbar-icon" />
+          <span className="ide-toolbar-title">Trymon Studio</span>
         </div>
         
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-400">Nome do App:</span>
+        <div className="ide-toolbar-right">
+          <div className="ide-project-input-group">
+            <span className="ide-project-label">Projeto:</span>
             <input 
               type="text" 
               value={appName}
               onChange={(e) => setAppName(e.target.value)}
-              className="bg-[#3c3c3c] border border-gray-600 rounded px-2 py-1 text-sm text-white focus:outline-none focus:border-blue-500 w-32"
+              className="ide-project-input"
+              placeholder="Nome do App"
             />
           </div>
           <button 
             onClick={handleExport}
             disabled={isBuilding}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-600 disabled:cursor-not-allowed px-3 py-1.5 rounded text-sm transition-colors shadow"
+            className="ide-build-btn"
           >
             {isBuilding ? (
               <Settings size={16} className="animate-spin" />
@@ -110,30 +130,43 @@ export const IdeApp: React.FC<IdeAppProps> = ({ onTitleChange }) => {
       </div>
 
       {/* Editor Layout */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="ide-layout">
         {/* Sidebar */}
-        <div className="w-48 border-r border-gray-700 bg-[#252526] flex flex-col hidden md:flex">
-          <div className="px-3 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+        <div className="ide-sidebar">
+          <div className="ide-sidebar-header">
             Projeto
           </div>
-          <div className="flex items-center gap-2 px-4 py-1.5 bg-[#37373d] cursor-pointer border-l-2 border-blue-500 text-sm">
-            <FileCode size={14} className="text-blue-400" />
+          <div className="ide-sidebar-item active">
+            <FileCode size={14} className="ide-sidebar-item-icon ts" />
             <span>main.ts</span>
           </div>
-          <div className="flex items-center gap-2 px-4 py-1.5 text-gray-400 hover:text-gray-300 hover:bg-[#2a2d2e] cursor-pointer text-sm">
-            <FileCode size={14} className="text-yellow-400" />
+          <div className="ide-sidebar-item">
+            <FileCode size={14} className="ide-sidebar-item-icon json" />
             <span>manifest.json</span>
           </div>
         </div>
 
         {/* Monaco Editor */}
-        <div className="flex-1 relative">
+        <div className="ide-editor-container">
           <Editor
             height="100%"
             defaultLanguage="typescript"
-            theme="vs-dark"
+            theme="trymon-dark"
             value={code}
             onChange={(val) => setCode(val || '')}
+            beforeMount={(monaco) => {
+              monaco.editor.defineTheme('trymon-dark', {
+                base: 'vs-dark',
+                inherit: true,
+                rules: [],
+                colors: {
+                  'editor.background': '#0d1117',
+                  'editor.lineHighlightBackground': '#1c2128',
+                  'editor.selectionBackground': '#0070f380',
+                  'editorGutter.background': '#0d1117',
+                }
+              });
+            }}
             options={{
               minimap: { enabled: false },
               fontSize: 14,
@@ -141,6 +174,7 @@ export const IdeApp: React.FC<IdeAppProps> = ({ onTitleChange }) => {
               scrollBeyondLastLine: false,
               wordWrap: 'on',
               smoothScrolling: true,
+              padding: { top: 16 }
             }}
           />
         </div>

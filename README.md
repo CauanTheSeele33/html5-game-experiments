@@ -1,6 +1,6 @@
 # Trymon OS
 
-**Trymon OS** is a high-performance web platform that executes native Linux binaries directly in the browser. It combines WebAssembly-based virtualization with a native Rust kernel to create a full-featured operating system simulation running entirely in the browser.
+**Trymon OS** is a high-performance web platform that provides a complete, sandboxed operating system environment directly in the browser. Originally conceived as a binary conversion tool, Trymon has evolved into its own powerful **web-native ecosystem**, featuring a proprietary packaging format (`.trymon`), a secure JavaScript/TypeScript execution sandbox, a robust **Rust-based WASM Kernel** with a Virtual File System, and a built-in development studio.
 
 ---
 
@@ -9,34 +9,39 @@
 1. [Overview](#overview)
 2. [Architecture](#architecture)
 3. [Key Features](#key-features)
-4. [TVM - Trymon Virtual Machine](#tvm---trymon-virtual-machine)
-5. [Getting Started](#getting-started)
-6. [Technical Details](#technical-details)
-7. [Project Structure](#project-structure)
-8. [Development](#development)
-9. [Roadmap](#roadmap)
-10. [License](#license)
+4. [The .trymon Ecosystem](#the-trymon-ecosystem)
+5. [Trymon Studio IDE](#trymon-studio-ide)
+6. [Terminal & Core Commands](#terminal--core-commands)
+7. [Getting Started](#getting-started)
+8. [Project Structure](#project-structure)
+9. [License](#license)
 
 ---
 
 ## Overview
 
-Trymon bridges the gap between native software and the web by providing a **Binary-as-a-Service** environment. Users can:
+Trymon bridges the gap between desktop software and the web by providing a **Full Web-Native OS Environment**. Users and developers can:
 
-- Execute unmodified Linux binaries (`.AppImage`, `.deb`, `.rpm`, `.trymon`)
-- Use a full desktop interface (Trymon OS) with window management
-- Install and run applications persistently
-- Collaborate in real-time with remote sessions
+- Develop, build, and execute `.trymon` applications instantly without installing any local dependencies.
+- Use a full desktop interface (Trymon OS) with window management, a file system, taskbar, and a highly functional terminal.
+- Install and run applications persistently inside the browser.
+- Collaborate in real-time with remote sessions.
 
 The platform is built on three core pillars:
 
-1. **Virtualization**: x86 emulation via v86 + TVM bytecode execution
-2. **Kernel**: Rust-based kernel managing processes, VFS, and syscalls
-3. **Interface**: React-based desktop with window manager, taskbar, and system apps
+1. **Trymon Engine**: A secure, isolated JS/TS Sandbox for executing code with a controlled set of OS and UI APIs.
+2. **Rust WASM Kernel & VFS**: A blazing fast kernel executing in WebAssembly that manages the process table, command execution, and persistent file storage (IndexedDB).
+3. **Interface**: React-based desktop with a window manager, Start Menu, Terminal, and native system apps.
 
 ---
 
 ## Architecture
+
+Trymon OS runs on a **hybrid engine (Trymon Engine Machine - TEM)**:
+
+- **Rust WASM kernel = "cérebro" (state authority)**: owns the Virtual File System (VFS) and the process table. It manages memory and CPU metrics, executes built-in shell commands (`ls`, `echo`, `cd`, etc.), handles shell redirection (`>`, `>>`) and piping, and acts as the central state truth. 
+- **JS sandbox = "músculo" (executor)**: executes `.trymon` apps through a deep-frozen `Trymon` API bridge (`Trymon.UI`, `Trymon.OS.vfs`), which routes file operations back through the Rust kernel. CPU/memory usage is reported back to the kernel.
+- **React UI = presentation**: window manager, taskbar, desktop, and system apps.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -46,34 +51,16 @@ The platform is built on three core pillars:
 │  │ Manager    │  │             │  │ Apps        │  │ Icons     │  │
 │  └─────────────┘  └─────────────┘  └─────────────┘  └───────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
-                                   │
-                                   ▼
+                                    │
+                                    ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                      Kernel Service (WASM)                            │
-│  ┌───────────────────────────────────────────────────────────────┐   │
-│  │                    Rust Kernel (kernel-rust)                   │   │
-│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────┐   │   │
-│  │  │ Process  │  │ Virtual  │  │ Binary   │  │ TrymonEngine │   │   │
-│  │  │ Manager  │  │ FS       │  │ Loader   │  │ (TVM + Apps) │   │   │
-│  │  └──────────┘  └──────────┘  └──────────┘  └──────────────┘   │   │
-│  │                                                               │   │
-│  │  ┌─────────────────────────────────────────────────────────┐ │   │
-│  │  │           TVM - Trymon Virtual Machine                   │ │   │
-│  │  │  ┌─────────┐ ┌─────────┐ ┌──────────┐ ┌──────────────┐  │ │   │
-│  │  │  │ Bytecode│ │Interpreter│ │Syscall   │ │  Sandbox    │  │ │   │
-│  │  │  │ Format  │ │           │ │  Bridge  │ │  Security   │  │ │   │
-│  │  │  └─────────┘ └──────────┘ └──────────┘ └──────────────┘  │ │   │
-│  │  └─────────────────────────────────────────────────────────┘ │   │
-│  └───────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────┘
-                                   │
-                                   ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                        Emulation Layer                              │
-│  ┌─────────────────────────┐     ┌────────────────────────────────┐  │
-│  │     v86 Emulator       │     │    TVM Bytecode Executor       │  │
-│  │   (x86 emulation)      │     │   (.trymon package execution)  │  │
-│  └─────────────────────────┘     └────────────────────────────────┘  │
+│                   Trymon Engine Machine (TEM)                       │
+│  ┌───────────────────────────┐  ┌───────────────────────────────┐   │
+│  │ Rust WASM Kernel (cérebro)│  │ JS Sandbox (músculo)          │   │
+│  │  - Virtual File System    │◄─┼─ Trymon.OS.vfs (deep-frozen)  │   │
+│  │  - Process table/metrics  │  │  - Trymon.UI                  │   │
+│  │  - Built-in Shell/Bash    │  │  - report_process_metrics     │   │
+│  └───────────────────────────┘  └───────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -81,111 +68,106 @@ The platform is built on three core pillars:
 
 | Component | Technology | Description |
 |-----------|------------|-------------|
-| **Frontend** | React + TypeScript | Desktop UI, window management, system apps |
-| **Kernel** | Rust + WASM | Process management, VFS, binary loading |
-| **TVM** | Rust + WASM | Bytecode interpreter for .trymon packages |
-| **Emulation** | v86 | x86 emulator for legacy binary execution |
-| **Storage** | IndexedDB | Persistent VFS state in browser |
+| **Frontend** | React + TypeScript | Desktop UI, window management, system apps (Terminal, Browser, IDE). |
+| **Kernel (cérebro)** | Rust → WASM | VFS, process table, package metadata, bash shell logic, pipes/redirection. |
+| **Sandbox (músculo)** | JS `new Function` + strict | Secure execution of apps with controlled `Trymon` API bridge. |
+| **Packager** | fflate | In-memory ZIP packaging for the `.trymon` format. |
+| **Compiler** | sucrase | In-browser TypeScript to JavaScript transformation. |
+| **Storage** | IndexedDB | Persistent VFS state in browser. |
+
+> **Binary loader honesty:** The kernel only supports the native `.trymon` format. Legacy Linux formats (`.AppImage`, `.deb`, `.rpm`, generic ELF) are **detected and explicitly rejected** with an `UnsupportedFormat` error rather than pretending to load/execute a binary it cannot run.
 
 ---
 
 ## Key Features
 
 ### Trymon OS Desktop
-- Full window management (drag, resize, minimize, maximize)
-- Taskbar with application icons
-- Start menu with app launcher
-- System tray with clock and notifications
+- Full window management (drag, resize, minimize, maximize).
+- Taskbar with application icons.
+- Start menu with app launcher and search.
+- Desktop grid with draggable, persistent icons.
 
-### Binary Management
-- **Upload**: Drag & drop or file picker for `.appimage`, `.deb`, `.rpm`, `.trymon`
-- **Install**: Install packages to VFS for persistent use
-- **Execute**: Run packages directly via TVM
-
-### Trymon Apps
-- Installed apps appear on desktop as icons
-- Click to execute via TVM
-- Persistent across browser sessions
+### Application Management
+- **Upload**: Drag & drop or file picker for `.trymon` packages.
+- **Install**: Install packages to the VFS for persistent use.
+- **Execute**: Run packages instantly via the secure Trymon Sandbox.
 
 ### System Monitor
-- Real-time CPU and memory usage
-- Process list
-- TVM status (active/error)
-- VFS statistics
+- Real-time simulated CPU and memory usage.
+- Active window and app tracking.
+- VFS storage statistics.
 
 ### Session Sync (Trymon Remote)
-- Real-time cursor sharing
-- Collaborative window management
-- P2P connection via PeerJS
+- Real-time cursor sharing.
+- Collaborative window management.
+- P2P connection via PeerJS.
 
 ---
 
-## TVM - Trymon Virtual Machine
+## The .trymon Ecosystem
 
-TVM is the core virtualization layer that makes the TVM concept work:
+Trymon has fully moved away from executing raw Linux binaries. All apps use the native `.trymon` format executed by the hybrid TEM engine.
 
-### What is TVM?
+### The `.trymon` Format
 
-TVM (Trymon Virtual Machine) is a **bytecode interpreter** that:
-1. **Loads** `.trymon` packages (TVM bytecode format)
-2. **Executes** in a sandboxed environment
-3. **Translates** Linux syscalls to browser APIs
-
-### Bytecode Format
+A `.trymon` file is essentially a ZIP archive containing everything the app needs to run:
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│ TVM Bytecode (.trymon v2)                                  │
-├────────────────────────────────────────────────────────────┤
-│ Header: Magic "TVM1", Version, Flags, Entry Point          │
-├────────────────────────────────────────────────────────────┤
-│ Instructions: ~50 opcodes (stack, arithmetic, memory,     │
-│               control, syscalls)                           │
-├────────────────────────────────────────────────────────────┤
-│ Constants Pool: strings, numbers, embedded data             │
-├────────────────────────────────────────────────────────────┤
-│ Metadata: name, version, entry, dependencies, permissions │
-└────────────────────────────────────────────────────────────┘
+myapp.trymon
+├── manifest.json
+└── src/
+    └── main.ts (or main.js)
 ```
 
-### Supported Opcodes
+#### `manifest.json` Structure
 
-- **Stack**: PUSH, POP, DUP, SWAP, ROT
-- **Arithmetic**: ADD, SUB, MUL, DIV, MOD, NEG, INC, DEC
-- **Bitwise**: AND, OR, XOR, NOT, SHL, SHR
-- **Comparison**: CMP_EQ, CMP_NE, CMP_LT, CMP_GT, CMP_LE, CMP_GE
-- **Memory**: LOAD, STORE, ALLOC, FREE
-- **Control**: JMP, JZ, JNZ, CALL, RET, HALT
-- **Syscalls**: SYSCALL (Linux syscall bridge)
+```json
+{
+  "id": "my-awesome-app",
+  "name": "Awesome App",
+  "version": "1.0.0",
+  "entry": "src/main.ts",
+  "icon": "data:image/svg+xml;base64,..."
+}
+```
 
-### Syscall Bridge
+### Sandbox APIs
 
-TVM translates Linux syscalls to browser equivalents:
+When a `.trymon` app is executed, the `TrymonEngine` injects a secure API bridge, allowing the app to interact with the OS without breaking out of the sandbox.
 
-| Linux Syscall | Browser/WASM Equivalent |
-|---------------|-------------------------|
-| read(fd, buf, n) | stdin / VFS read |
-| write(fd, buf, n) | stdout/stderr → UI |
-| open(path, flags) | VFS file lookup |
-| brk(addr) | WASM memory grow |
-| exit(code) | Process termination |
-| getpid() | Internal PID |
-| getcwd() | VFS current directory |
-| time() | `performance.now()` |
+Available APIs injected into the runtime:
+- `Trymon.UI`: Create windows, render React components, manage UI state.
+- `Trymon.OS`: Access the VFS, show system notifications.
 
-### Sandbox Security
+---
 
-TVM includes a security sandbox with:
-- **Syscall whitelist**: Only approved syscalls allowed
-- **Memory bounds**: Address validation
-- **Resource limits**: Max memory, instructions/second, call depth
+## Trymon Studio IDE
 
-### Package Modes
+Trymon OS includes a built-in, fully featured development environment: **Trymon Studio IDE**.
 
-| Mode | Behavior | Result |
-|------|----------|--------|
-| **Execute** | Load bytecode → Run → Exit | Console output |
-| **Install** | Save to VFS `/trymon/<id>` | Desktop icon |
+Powered by Monaco Editor (the core of VS Code) and Sucrase for instant TypeScript compilation, the IDE allows you to:
+1. Write TypeScript/JavaScript code natively inside Trymon OS.
+2. Edit `manifest.json` visually or via code.
+3. Click a single **Build (.trymon)** button to compile, package, and save the app directly to your Trymon Desktop.
+
+There is zero setup required to start developing apps for Trymon OS.
+
+---
+
+## Terminal & Core Commands
+
+Trymon includes a native React terminal that acts as a robust shell powered by the Rust WASM Kernel. 
+
+**Features:**
+- **Standard Shell Parsing:** Properly parses quotes (`"` and `'`), handles environment variable interpolation (`$VAR`), and manages current working directories (CWD).
+- **Piping & Redirection:** Output redirection (`>`) and append mode (`>>`) work reliably, resolving VFS paths precisely to avoid orphan files. Command piping (`|`) is also supported.
+- **Auto-completion:** Tab-completion for resolving files and directories instantly through the VFS.
+- **Built-in Commands:**
+  - File management: `touch`, `mkdir`, `rm`, `cp`, `mv`, `cat`
+  - System state: `ls`, `cd`, `pwd`, `echo`, `ps`, `status`, `clear`, `whoami`, `uname`
+  - Utility: `grep`, `head`, `tail`, `wc`, `find`
+
+The terminal interface supports mouse text selection out-of-the-box and maintains an accurate visual history scrollback.
 
 ---
 
@@ -194,36 +176,29 @@ TVM includes a security sandbox with:
 ### Prerequisites
 
 - Node.js 18+
-- Rust (for kernel development)
-- wasm-pack (`cargo install wasm-pack`)
+- Rust toolchain (`cargo`, `rustc`)
+- `wasm-pack` (for compiling the kernel)
 
 ### Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/trymon/trymon-binary-engine.git
-cd trymon-binary-engine
+git clone https://github.com/trymon/trymon-os.git
+cd trymon-os
 
-# Install dependencies
-npm install
-
-# Build the Rust kernel (WASM)
+# Build the WASM Kernel first
 cd src/kernel-rust
 wasm-pack build --target web --out-dir ../wasm/pkg
+cd ../../
 
-# Return to root and build frontend
-cd ../..
-npm run build
-```
+# Install frontend dependencies
+npm install
 
-### Development
-
-```bash
 # Start development server
 npm run dev
-
-# Open http://localhost:5173
 ```
+
+Open `http://localhost:5173` to experience Trymon OS.
 
 ### Production Build
 
@@ -234,153 +209,45 @@ npm run build
 
 ---
 
-## Technical Details
-
-### Build Outputs
-
-| File | Size | Description |
-|------|------|-------------|
-| `trymon_kernel_rust.wasm` | ~460 KB | Rust kernel + TVM |
-| `main.js` | ~408 KB | React frontend |
-| `main.css` | ~48 KB | Styles |
-
-### Memory Configuration
-
-- **WASM Memory**: 64MB default
-- **VFS Storage**: IndexedDB (persistent)
-- **Stack Size**: 64KB per execution context
-
-### Supported Binary Formats
-
-| Format | Support | Method |
-|--------|---------|--------|
-| `.trymon` (v2) | ✅ Full | TVM bytecode |
-| `.trymon` (v1) | ✅ Legacy | ELF embedding |
-| `.AppImage` | ⚠️ Basic | v86 emulation |
-| `.deb` | ⚠️ Basic | v86 emulation |
-| `.rpm` | ⚠️ Basic | v86 emulation |
-| ELF | ⚠️ Basic | v86 emulation |
-
----
-
 ## Project Structure
 
 ```
-trymon-binary-engine/
+trymon-os/
 ├── src/
-│   ├── kernel-rust/           # Rust kernel (WASM)
+│   ├── kernel-rust/               # Rust WASM kernel (cérebro/state authority)
 │   │   ├── src/
-│   │   │   ├── lib.rs         # Main entry + WASM exports
-│   │   │   ├── tvm/           # TVM module
-│   │   │   │   ├── mod.rs
-│   │   │   │   ├── bytecode.rs # Bytecode format + opcodes
-│   │   │   │   ├── vm.rs       # Virtual machine
-│   │   │   │   ├── memory.rs   # Memory manager
-│   │   │   │   ├── interpreter.rs # High-level API
-│   │   │   │   ├── compiler.rs # ELF → TVM compiler
-│   │   │   │   ├── syscalls.rs # Syscall bridge
-│   │   │   │   └── sandbox.rs  # Security sandbox
-│   │   │   ├── trymon_engine.rs  # App management
-│   │   │   ├── process_manager.rs
-│   │   │   ├── virtual_fs.rs
-│   │   │   ├── binary_loader.rs
-│   │   │   └── ...
+│   │   │   ├── process_manager.rs │ VFS, processes, external TEM metrics
+│   │   │   ├── binary_loader.rs   │ Honest .trymon-only loader
+│   │   │   ├── shell.rs           │ Built-in shell commands (Pipes, redirection)
+│   │   │   └── kernel_api.rs      │ WASM FFI exports to JS
 │   │   └── Cargo.toml
 │   │
-│   ├── abstract-software-trymon/  # React apps
+│   ├── abstract-software-trymon/  # Application layer
 │   │   └── applications-trymon/
-│   │       ├── BinariesApp.tsx
-│   │       ├── MonitorApp.tsx
-│   │       ├── TerminalApp.tsx
+│   │       ├── IdeApp.tsx         # Trymon Studio IDE
+│   │       ├── BrowserApp.tsx     # Web Browser
+│   │       ├── TerminalApp.tsx    # Native Terminal Emulator
+│   │       ├── TrymonAppRunner.tsx# .trymon runner (reports metrics to kernel)
 │   │       └── ...
 │   │
-│   ├── interface/              # Main React app
-│   │   ├── App.tsx
-│   │   ├── hooks/
+│   ├── interface/                 # OS Desktop layer
+│   │   ├── App.tsx                # Main Desktop Manager
+│   │   ├── components/            # UI components (Start Menu, Taskbar)
 │   │   ├── services/
+│   │   │   ├── trymonEngine/      # contract.ts, runtime.ts (sandbox), packager.ts
+│   │   │   ├── kernelService.ts   # WASM bridge to Rust kernel
+│   │   │   └── persistence.ts     # LocalStorage state
 │   │   └── style.css
 │   │
-│   └── wasm/                  # WASM output
-│       └── pkg/
+│   ├── wasm/pkg/                  # Built WASM (from kernel-rust)
+│   └── main.tsx                   # React Entry Point
 │
-├── public/                    # Static assets
-├── dist/                      # Production build
+├── public/                        # Static assets
+├── dist/                          # Production build
 ├── package.json
 ├── vite.config.ts
 └── README.md
 ```
-
----
-
-## Development
-
-### Adding a New TVM Opcode
-
-1. Add opcode to `src/kernel-rust/src/tvm/bytecode.rs`:
-   ```rust
-   pub enum Opcode {
-       // ... existing
-       MY_NEW_OP = 0xF0,
-   }
-   ```
-
-2. Implement in `src/kernel-rust/src/tvm/vm.rs`:
-   ```rust
-   Opcode::MY_NEW_OP => {
-       // implementation
-   }
-   ```
-
-3. Rebuild:
-   ```bash
-   cd src/kernel-rust && wasm-pack build --target web --out-dir ../wasm/pkg
-   ```
-
-### Creating a .trymon Package
-
-```bash
-# Package format (v2):
-# [4] Magic: "TRYM"
-# [1] Version: 0x02
-# [2] Flags
-# [4] Metadata Length
-# [N] Metadata JSON
-# [4] Code Length
-# [N] TVM Bytecode
-```
-
----
-
-## Roadmap
-
-### Completed ✅
-
-- [x] Trymon OS desktop interface
-- [x] Window management system
-- [x] Process manager
-- [x] Virtual file system (VFS)
-- [x] Binary loader (.AppImage, .deb, .rpm)
-- [x] TVM core implementation
-- [x] TVM bytecode format
-- [x] Syscall bridge (Linux → browser)
-- [x] Sandbox security
-- [x] .trymon package support (v2)
-- [x] Execute/Install modes
-- [x] Auto-start TVM at boot
-
-### In Progress 🚧
-
-- [ ] TVM compiler (ELF → .trymon)
-- [ ] Full syscall implementation
-- [ ] Network support in TVM
-- [ ] Sound support
-
-### Future 📋
-
-- [ ] Trymon Store (app marketplace)
-- [ ] BrowserApp integration
-- [ ] Mobile support
-- [ ] PWA capabilities
 
 ---
 
@@ -403,364 +270,4 @@ Contributions are welcome! Please:
 
 ---
 
-## Support
-
-For issues and questions:
-- GitHub Issues: https://github.com/trymon/trymon-binary-engine/issues
-- Documentation: https://docs.trymon.dev
-
----
-
-# Technical Reference Guide
-
-This section provides detailed technical information for developers who want to understand or extend Trymon.
-
----
-
-## WASM API Reference
-
-### Kernel Functions
-
-The Rust kernel exposes the following functions to JavaScript:
-
-```typescript
-// Initialization
-kernel.api_kernel_init(config: string): void
-kernel.api_get_status(): string
-kernel.api_tick(): void
-
-// Binary Management
-kernel.api_load_binary(name: string, data: Uint8Array): string
-kernel.api_remove_binary(id: string): void
-kernel.api_execute_binary(id: string, args: string): string
-
-// VFS Operations
-kernel.kernel_export_vfs(): string
-kernel.kernel_import_vfs(json: string): void
-
-// Trymon Apps
-kernel.kernel_trymon_install(binaryId: string): string
-kernel.kernel_trymon_list_apps(): string
-kernel.kernel_trymon_run_app(appId: string): string
-
-// TVM Functions
-kernel.tvm_init(): void
-kernel.tvm_load(data: Uint8Array): string
-kernel.tvm_execute(packageId: string): string
-kernel.tvm_compile_elf(elfData: Uint8Array, name: string): string
-kernel.tvm_sandbox_status(): string
-```
-
-### Return Types
-
-- `api_get_status()` returns JSON:
-```json
-{
-  "initialized": true,
-  "uptime": 3600,
-  "loaded_binaries": [],
-  "running_processes": [],
-  "memory_usage_bytes": 4194304,
-  "filesystem_stats": {
-    "total_files": 42,
-    "total_size_bytes": 1048576
-  },
-  "state": "Running",
-  "boot_logs": []
-}
-```
-
-- `kernel_trymon_list_apps()` returns JSON:
-```json
-[
-  {
-    "id": "uuid-string",
-    "name": "MyApp",
-    "version": "1.0.0",
-    "install_path": "/trymon/uuid-string",
-    "entry_point": "main.tvm",
-    "status": "Installed"
-  }
-]
-```
-
-- `tvm_execute()` returns JSON:
-```json
-{
-  "success": true,
-  "exit_code": 0,
-  "stdout": "Hello, World!\n",
-  "stderr": "",
-  "stats": {
-    "instructions_executed": 1523,
-    "function_calls": 42,
-    "syscall_count": 15,
-    "allocations": 3,
-    "cycles": 1523
-  }
-}
-```
-
----
-
-## TVM Bytecode Specification
-
-### File Format (.trymon v2)
-
-```
-Offset  Size  Description
-------  ----  -----------
-0x00    4     Magic: "TRYM"
-0x04    1     Version: 0x02
-0x05    2     Flags (bit0=executable, bit1=installable)
-0x07    4     Metadata Length (LE)
-0x0B    N     Metadata JSON
-0x0B+N  4     Code Length (LE)
-0x0F+N  M     TVM Bytecode
-```
-
-### Metadata JSON Schema
-
-```json
-{
-  "name": "myapp",
-  "version": "1.0.0",
-  "entry": "main",
-  "description": "My Application",
-  "author": "Developer Name",
-  "icon": "base64_encoded_png",
-  "dependencies": ["libgtk", "libglib"],
-  "permissions": ["filesystem", "network"]
-}
-```
-
-### Instruction Encoding
-
-TVM uses a variable-length instruction format:
-
-```
-[1 byte opcode] [0-5 bytes operands]
-```
-
-Example instructions:
-- `PUSH_IMM32`: `01 [4 bytes value]` - Push 32-bit immediate
-- `JMP`: `50 [4 bytes offset]` - Jump to offset
-- `SYSCALL`: `70 [1 byte syscall_num]` - System call
-- `HALT`: `58 [4 bytes exit_code]` - Exit with code
-
-### Register File
-
-TVM provides 13 registers:
-
-| Register | Description |
-|----------|-------------|
-| R0-R7 | General purpose |
-| SP | Stack pointer |
-| BP | Base pointer |
-| PC | Program counter |
-| FLAGS | Condition flags |
-| SYS | Reserved for system |
-
----
-
-## Syscall Numbers (Linux x86_64 Compatible)
-
-| Number | Name | Description |
-|--------|------|-------------|
-| 0 | read | Read from file descriptor |
-| 1 | write | Write to file descriptor |
-| 2 | open | Open file |
-| 3 | close | Close file descriptor |
-| 9 | mmap | Map memory |
-| 10 | mprotect | Set memory protection |
-| 11 | munmap | Unmap memory |
-| 12 | brk | Change data segment size |
-| 60 | exit | Terminate process |
-| 79 | getcwd | Get current working directory |
-| 96 | gettimeofday | Get time |
-| 231 | exit_group | Exit all threads |
-| 257 | openat | Open file relative to directory |
-
----
-
-## VFS (Virtual File System)
-
-### Directory Structure
-
-```
-/
-├── apps/              # Installed Trymon apps
-│   └── <app-id>/
-│       └── main
-├── trymon/            # TVM bytecode packages
-│   └── <app-id>/
-│       └── main.tvm
-├── bin/               # System binaries
-├── etc/               # System configuration
-├── home/              # User home directory
-│   └── user/
-├── usr/               # User programs
-│   ├── bin/
-│   └── lib/
-├── tmp/               # Temporary files
-└── var/               # Variable data
-```
-
-### File Operations
-
-```typescript
-// Create directory
-vfs.createDirectory(path: string): void
-
-// Write file
-vfs.writeFile(path: string, data: Uint8Array): void
-
-// Read file
-vfs.readFile(path: string): Uint8Array | null
-
-// Delete
-vfs.delete(path: string): boolean
-
-// List directory
-vfs.listDirectory(path: string): string[]
-```
-
-### Persistence
-
-VFS state is automatically saved to IndexedDB every 5 seconds and restored on page load.
-
----
-
-## Process Manager
-
-### Process States
-
-- **Created**: Process initialized but not started
-- **Running**: Actively executing
-- **Blocked**: Waiting for I/O
-- **Terminated**: Finished execution
-
-### Process Info Structure
-
-```json
-{
-  "pid": 1,
-  "name": "bash",
-  "status": "Running",
-  "cpu_usage": 0.05,
-  "memory_usage": 2097152,
-  "start_time": 1699999999999,
-  "parent_pid": 0
-}
-```
-
----
-
-## Security Model
-
-### Sandbox Configuration
-
-```rust
-SandboxConfig {
-    enable_syscall_whitelist: true,     // Only allow listed syscalls
-    enable_memory_bounds: true,        // Validate memory access
-    enable_resource_limits: true,      // Enforce limits
-    max_memory: 64 * 1024 * 1024,     // 64MB
-    max_instructions_per_second: 1_000_000,
-    max_syscalls_per_second: 10_000,
-    max_call_depth: 256,
-    allowed_network_domains: [],       // Empty = no network
-}
-```
-
-### Allowed Syscalls
-
-Only these syscalls are permitted:
-`read, write, open, close, mmap, mprotect, munmap, brk, access, exit, getdents, getcwd, chdir, gettimeofday, getrlimit, getuid, getgid, geteuid, getegid, exit_group, openat`
-
----
-
-## Performance Considerations
-
-### Memory Usage
-
-- **WASM Heap**: 64MB default (configurable)
-- **Per-Execution Stack**: 64KB
-- **VFS Storage**: Up to IndexedDB limits (~50MB typically)
-
-### Optimization Tips
-
-1. **Use .trymon packages**: Native TVM execution is faster than v86 emulation
-2. **Minimize syscalls**: Batch I/O operations when possible
-3. **Limit concurrent processes**: Too many processes impact performance
-
-### Known Limitations
-
-- No sound support yet
-- Limited network functionality
-- v86 emulation is slower than native execution
-
----
-
-## Testing
-
-### Unit Tests
-
-```bash
-# Run Rust tests
-cd src/kernel-rust
-cargo test
-```
-
-### Integration Tests
-
-```bash
-# Build and test in browser
-npm run build
-# Serve dist/ and open in browser
-```
-
----
-
-## Build Configuration
-
-### Vite Configuration
-
-```typescript
-// vite.config.ts
-export default defineConfig({
-  build: {
-    target: 'esnext',
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-        }
-      }
-    }
-  }
-})
-```
-
-### Rust Build Profile
-
-```toml
-# Cargo.toml [profile.release]
-opt-level = "s"      # Optimize for size
-lto = true           # Link-time optimization
-codegen-units = 1    # Better optimization
-panic = "unwind"     # Better error messages
-```
-
----
-
-## Credits
-
-- **v86**: https://github.com/copy/v86 - x86 emulator
-- **Rust**: https://www.rust-lang.org/ - Systems programming
-- **React**: https://react.dev/ - UI framework
-- **WASM**: https://webassembly.org/ - Binary format
-
----
-
-**Trymon OS** - Bringing native Linux binaries to the web.
+**Trymon OS** - The Web-Native Operating System Ecosystem.

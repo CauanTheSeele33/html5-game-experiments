@@ -18,8 +18,8 @@ export function BinaryList({ files, onExecute, onStop, onDelete }: BinaryListPro
     return (
       <div className="empty-state">
         <FileCode size={48} className="empty-icon" />
-        <h3>No binaries uploaded</h3>
-        <p>Upload your first .AppImage, .deb, or .rpm to get started</p>
+        <h3>Nenhum pacote instalado</h3>
+        <p>Instale seu primeiro pacote .trymon para começar</p>
       </div>
     );
   }

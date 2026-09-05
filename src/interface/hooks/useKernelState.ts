@@ -9,6 +9,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import * as kernel from '../services/kernelService';
 import type { KernelState, BinaryInfo } from '../services/kernelService';
+import { handleTrymCommand } from '../services/trymonEngine/contract';
 
 // ============================================================
 // Main hook — full kernel state subscription
@@ -51,8 +52,8 @@ export function useKernelState() {
     processes: state.running_processes,
     memoryUsage: state.memory_usage_bytes,
     vfsStats: state.filesystem_stats,
-    tvm_error: state.tvm_error,
-    tvm_ready: state.tvm_ready,
+    tem_error: state.tem_error,
+    tem_ready: state.tem_ready,
   }), [ready, state]);
 }
 
@@ -179,80 +180,24 @@ export function useKernelShell() {
     }
 
     if (trimmedInput.startsWith('trym')) {
-      const args = trimmedInput.split(' ').slice(1);
-      const command = args[0];
-
-      if (!command || command === 'help') {
-        const help = `\r\n\x1b[1;33mTRYMON Package Manager (trym)\x1b[0m\r\n` +
-          `Usage: trym <command> [arguments]\r\n\r\n` +
-          `Commands:\r\n` +
-          `  \x1b[1;32mlist\x1b[0m           List installed applications\r\n` +
-          `  \x1b[1;32msearch <term>\x1b[0m  Search for packages in the repository\r\n` +
-          `  \x1b[1;32minstall <id>\x1b[0m   Install a package by ID\r\n` +
-          `  \x1b[1;32muninstall <id>\x1b[0m Remove an installed package\r\n` +
-          `  \x1b[1;32mupdate\x1b[0m         Update the package database\r\n\r\n`;
-        setOutput(prev => prev + help + kernel.getShellPrompt());
-        return;
-      }
-
-      if (command === 'list') {
-        const apps = kernel.listTrymonApps();
-        let listOut = `\r\n\x1b[1;33mInstalled Applications:\x1b[0m\r\n`;
-        if (apps.length === 0) {
-          listOut += `No applications installed via trym.\r\n`;
-        } else {
-          apps.forEach(app => {
-            listOut += ` \x1b[1;32m●\x1b[0m \x1b[1m${app.name || app.id}\x1b[0m (v${app.version || '1.0.0'})\r\n`;
-          });
-        }
-        setOutput(prev => prev + listOut + '\r\n' + kernel.getShellPrompt());
-        return;
-      }
-
-      if (command === 'search') {
-        const term = args[1];
-        if (!term) {
-          setOutput(prev => prev + `\r\ntrym: missing search term\r\n` + kernel.getShellPrompt());
-          return;
-        }
-        const results = kernel.searchRepository(term);
-        let searchOut = `\r\n\x1b[1;34mSearching for "${term}"...\x1b[0m\r\n`;
-        if (results.length === 0) {
-          searchOut += `No packages found matching "${term}".\r\n`;
-        } else {
-          results.forEach(item => {
-            searchOut += ` \x1b[1;32m➜\x1b[0m \x1b[1m${item.id}\x1b[0m: ${item.name} - ${item.desc}\r\n`;
-          });
-        }
-        setOutput(prev => prev + searchOut + '\r\n' + kernel.getShellPrompt());
-        return;
-      }
-
-      if (command === 'install') {
-        const appId = args[1];
-        if (!appId) {
-          setOutput(prev => prev + `\r\ntrym: missing package ID\r\n` + kernel.getShellPrompt());
-          return;
-        }
-        
-        // Mock installation sequence for UX
-        setOutput(prev => prev + `\r\n\x1b[1mInstalling ${appId}...\x1b[0m\r\nReading dependencies...\r\n`);
-        
-        setTimeout(() => {
-          const result = kernel.installTrymonApp(appId);
-          if (result) {
-            setOutput(prev => prev + `\x1b[1;34m[##########]\x1b[0m 100% - Unpacking\r\n\x1b[1;32mSUCCESS:\x1b[0m ${appId} installed successfully.\r\n\r\n` + kernel.getShellPrompt());
-          } else {
-            setOutput(prev => prev + `\x1b[1;31mERROR:\x1b[0m Package "${appId}" not found or installation failed.\r\n\r\n` + kernel.getShellPrompt());
-          }
-        }, 1000);
-        return;
-      }
+      // Single canonical trym implementation — see trymonEngine/contract.ts
+      const handled = handleTrymCommand(trimmedInput, (text) => {
+        setOutput(prev => {
+          const next = prev + text;
+          return next.endsWith('\r\n\r\n') ? next + kernel.getShellPrompt() : next;
+        });
+      });
+      if (handled) return;
     }
 
     const result = kernel.shellInput(input);
     if (result) {
-      setOutput(prev => prev + result);
+      // Strip the echoed command prefix (Rust shell echoes each typed char)
+      const echoPrefix = input.endsWith('\n') ? input.slice(0, -1) : '';
+      const cleanResult = echoPrefix && result.startsWith(echoPrefix)
+        ? result.slice(echoPrefix.length)
+        : result;
+      setOutput(prev => prev + cleanResult);
     }
   }, [clear]);
 
@@ -274,7 +219,7 @@ export function useKernelShell() {
 export function useTrymonApps() {
   const { ready } = useKernelState();
 
-  const apps = useMemo(() => kernel.listTrymonApps(), [ready]);
+  const apps = useMemo(() => (ready ? kernel.listTrymonApps() : []), [ready]);
 
   const installApp = useCallback((binaryId: string) => {
     return kernel.installTrymonApp(binaryId);
@@ -310,9 +255,9 @@ export function useVFS() {
 }
 
 // ============================================================
-// TVM hooks
+// TEM hooks
 // ============================================================
 
-export function getTVMSandboxStatus() {
-  return kernel.getTVMSandboxStatus();
+export function tvmSandboxStatus() {
+  return kernel.tvmSandboxStatus();
 }

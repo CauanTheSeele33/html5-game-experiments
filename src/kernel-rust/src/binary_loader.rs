@@ -1,9 +1,12 @@
 //! Binary Loader Module
 //!
-//! Handles parsing and loading of Linux binary formats:
-//! - .AppImage (SquashFS embedded in ELF)
-//! - .deb (Debian package - ar archive)
-//! - .rpm (Red Hat Package Manager - cpio archive)
+//! Legacy Linux binary formats (AppImage/deb/rpm/ELF) were removed from this
+//! loader: the Trymon OS engine does not execute them. The only supported
+//! package format is the Trymon native `.trymon` package, executed through the
+//! Trymon Engine Machine (Rust kernel = state authority, JS sandbox = executor).
+//!
+//! Uploading a legacy Linux binary returns an explicit `UnsupportedFormat`
+//! error instead of silently claiming it was loaded.
 
 use crate::error::{KernelError, Result};
 use serde::{Deserialize, Serialize};
@@ -13,16 +16,10 @@ use uuid::Uuid;
 /// Supported binary formats
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BinaryFormat {
-    /// AppImage format
-    AppImage,
-    /// Debian package
-    Deb,
-    /// Red Hat package
-    Rpm,
-    /// Generic ELF executable
-    Elf,
-    /// Trymon custom package format
+    /// Trymon native package format (.trymon)
     Trymon,
+    /// Legacy Linux formats detected but intentionally unsupported
+    LegacyLinux,
     /// Unknown format
     Unknown,
 }
@@ -30,11 +27,8 @@ pub enum BinaryFormat {
 impl std::fmt::Display for BinaryFormat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AppImage => write!(f, "AppImage"),
-            Self::Deb => write!(f, "deb"),
-            Self::Rpm => write!(f, "rpm"),
-            Self::Elf => write!(f, "ELF"),
             Self::Trymon => write!(f, "Trymon"),
+            Self::LegacyLinux => write!(f, "Legacy Linux (unsupported)"),
             Self::Unknown => write!(f, "Unknown"),
         }
     }
@@ -153,11 +147,13 @@ impl BinaryLoader {
 
         // Parse based on format
         let (executable, metadata) = match format {
-            BinaryFormat::AppImage => self.parse_appimage(data, &mut info)?,
-            BinaryFormat::Deb => self.parse_deb(data, &mut info)?,
-            BinaryFormat::Rpm => self.parse_rpm(data, &mut info)?,
-            BinaryFormat::Elf => self.parse_elf(data, &mut info)?,
             BinaryFormat::Trymon => self.parse_trymon(data, &mut info)?,
+            BinaryFormat::LegacyLinux => {
+                return Err(KernelError::UnsupportedFormat(format!(
+                    "{} (legacy Linux binary - convert to .trymon)",
+                    name
+                )));
+            }
             BinaryFormat::Unknown => {
                 return Err(KernelError::UnsupportedFormat(name.to_string()));
             }
@@ -209,141 +205,18 @@ impl BinaryLoader {
     // Format-specific parsers
     // ============================================================
 
-    /// Parse AppImage format
-    /// AppImage is an ELF executable with embedded SquashFS
-    fn parse_appimage(
-        &self,
-        data: &[u8],
-        info: &mut BinaryInfo,
-    ) -> Result<(Option<Vec<u8>>, Option<PackageMetadata>)> {
-        log::info!("Parsing AppImage: {}", info.name);
-
-        // Verify ELF magic bytes
-        if data.len() < 4 || &data[0..4] != b"\x7fELF" {
-            return Err(KernelError::InvalidBinary("Not a valid ELF file".into()));
-        }
-
-        // Find SquashFS magic bytes (hsqs)
-        let squashfs_offset = Self::find_magic(data, b"hsqs").ok_or_else(|| {
-            KernelError::ParseError("SquashFS filesystem not found in AppImage".into())
-        })?;
-
-        log::info!("SquashFS found at offset: {}", squashfs_offset);
-
-        // Extract ELF header as executable
-        info.entry_point = Some("/AppRun".to_string());
-        info.extracted_files.push("AppRun".to_string());
-        info.extracted_files.push("squashfs-root/".to_string());
-
-        Ok((Some(data.to_vec()), None))
-    }
-
-    /// Parse Debian .deb package
-    /// .deb is an ar archive containing control.tar and data.tar
-    fn parse_deb(
-        &self,
-        data: &[u8],
-        info: &mut BinaryInfo,
-    ) -> Result<(Option<Vec<u8>>, Option<PackageMetadata>)> {
-        log::info!("Parsing DEB package: {}", info.name);
-
-        // Verify ar magic bytes
-        if data.len() < 8 || &data[0..8] != b"!<arch>\n" {
-            return Err(KernelError::InvalidBinary("Not a valid ar archive".into()));
-        }
-
-        // Parse ar archive headers (simplified)
-        // Real implementation would use the `ar` crate
-        let mut files = Vec::new();
-        let mut metadata = None;
-
-        // Look for control.tar.gz or control.tar.xz
-        if Self::find_magic(data, b"control.tar").is_some() {
-            files.push("control.tar".to_string());
-            // Parse control file for metadata
-            metadata = Some(self.parse_deb_control(data)?);
-        }
-
-        // Look for data.tar.gz or data.tar.xz
-        if Self::find_magic(data, b"data.tar").is_some() {
-            files.push("data.tar".to_string());
-        }
-
-        info.extracted_files = files;
-
-        Ok((None, metadata))
-    }
-
-    /// Parse control section from .deb package
-    fn parse_deb_control(&self, _data: &[u8]) -> Result<PackageMetadata> {
-        // Simplified - would parse actual control file
-        Ok(PackageMetadata {
-            name: None,
-            version: None,
-            architecture: None,
-            description: None,
-            maintainer: None,
-            dependencies: Vec::new(),
-            icon: None,
-            entry: None,
-        })
-    }
-
-    /// Parse RPM package
-    /// RPM has a complex header + cpio archive structure
-    fn parse_rpm(
-        &self,
-        data: &[u8],
-        info: &mut BinaryInfo,
-    ) -> Result<(Option<Vec<u8>>, Option<PackageMetadata>)> {
-        log::info!("Parsing RPM package: {}", info.name);
-
-        // Verify RPM magic bytes (edabeedb)
-        if data.len() < 4 || &data[0..4] != &[0xed, 0xab, 0xee, 0xdb] {
-            return Err(KernelError::InvalidBinary("Not a valid RPM package".into()));
-        }
-
-        // Parse RPM header (simplified)
-        // Real implementation would use the `rpm-rs` crate
-        let mut metadata = None;
-
-        if data.len() > 100 {
-            metadata = Some(PackageMetadata {
-                name: Some(info.name.clone()),
-                version: None,
-                architecture: None,
-                description: None,
-                maintainer: None,
-                dependencies: Vec::new(),
-                icon: None,
-                entry: None,
-            });
-        }
-
-        info.extracted_files.push("payload.cpio".to_string());
-
-        Ok((None, metadata))
-    }
-
-    /// Parse generic ELF executable
-    fn parse_elf(
-        &self,
-        data: &[u8],
-        info: &mut BinaryInfo,
-    ) -> Result<(Option<Vec<u8>>, Option<PackageMetadata>)> {
-        info.entry_point = Some(format!("/usr/bin/{}", info.name));
-        Ok((Some(data.to_vec()), None))
-    }
-
     /// Parse Trymon package format (.trymon)
     /// Structure:
     /// - Magic: "TRYM" (4 bytes)
-    /// - Version: 0x01 (v1 legacy) or 0x02 (v2 TVM)
+    /// - Version: 0x01 (v1 legacy) or 0x02
     /// - Flags: u16
     /// - Meta Length: u32 (4 bytes, LE)
     /// - Metadata JSON
     /// - Binary Length: u32 (4 bytes, LE)
-    /// - Binary Data (ELF for v1, TVM bytecode for v2)
+    /// - Binary Data (payload)
+    ///
+    /// Note: `.trymon` apps are ultimately executed by the Trymon Engine Machine
+    /// sandbox (JS) via the TEM packager; this loader only registers/metas them.
     fn parse_trymon(
         &self,
         data: &[u8],
@@ -419,51 +292,46 @@ impl BinaryLoader {
     // Utility functions
     // ============================================================
 
-    /// Detect binary format from filename and magic bytes
+    /// Detect binary format from filename and magic bytes.
+    /// Only the native Trymon format is supported; legacy Linux formats
+    /// (AppImage/deb/rpm/ELF) are detected as `LegacyLinux` and later rejected.
     fn detect_format(name: &str, data: &[u8]) -> Result<BinaryFormat> {
         // Check filename extension first
-        if name.ends_with(".appimage") || name.ends_with(".AppImage") {
-            return Ok(BinaryFormat::AppImage);
-        }
-        if name.ends_with(".deb") {
-            return Ok(BinaryFormat::Deb);
-        }
-        if name.ends_with(".rpm") {
-            return Ok(BinaryFormat::Rpm);
-        }
         if name.ends_with(".trymon") {
             return Ok(BinaryFormat::Trymon);
         }
 
-        // Check magic bytes
+        // Trymon magic bytes
+        if data.len() >= 4 && &data[0..4] == b"TRYM" {
+            return Ok(BinaryFormat::Trymon);
+        }
+
+        // Legacy Linux formats (only used for an honest error message)
+        if name.ends_with(".appimage")
+            || name.ends_with(".AppImage")
+            || name.ends_with(".deb")
+            || name.ends_with(".rpm")
+            || name.ends_with(".elf")
+        {
+            return Ok(BinaryFormat::LegacyLinux);
+        }
+
+        // Legacy Linux magic bytes
         if data.len() >= 4 {
-            if &data[0..4] == b"TRYM" {
-                return Ok(BinaryFormat::Trymon);
-            }
+            // ELF (also covers AppImage's ELF header)
             if &data[0..4] == b"\x7fELF" {
-                // Could be AppImage or plain ELF
-                if Self::find_magic(data, b"hsqs").is_some() {
-                    return Ok(BinaryFormat::AppImage);
-                }
-                return Ok(BinaryFormat::Elf);
+                return Ok(BinaryFormat::LegacyLinux);
             }
-            if &data[0..8] == b"!<arch>\n" {
-                return Ok(BinaryFormat::Deb);
+            // ar archive (.deb)
+            if data.len() >= 8 && &data[0..8] == b"!<arch>\n" {
+                return Ok(BinaryFormat::LegacyLinux);
             }
-            if data.len() >= 4 && &data[0..4] == &[0xed, 0xab, 0xee, 0xdb] {
-                return Ok(BinaryFormat::Rpm);
+            // RPM magic
+            if &data[0..4] == &[0xed, 0xab, 0xee, 0xdb] {
+                return Ok(BinaryFormat::LegacyLinux);
             }
         }
 
         Ok(BinaryFormat::Unknown)
-    }
-
-    /// Find magic bytes pattern in data
-    fn find_magic(data: &[u8], magic: &[u8]) -> Option<usize> {
-        if data.len() < magic.len() {
-            return None;
-        }
-
-        data.windows(magic.len()).position(|window| window == magic)
     }
 }

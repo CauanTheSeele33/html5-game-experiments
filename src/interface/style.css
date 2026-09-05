@@ -4585,6 +4585,17 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--accent-cyan) transparent;
   scroll-behavior: smooth;
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+}
+
+.native-terminal-container * {
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
 }
 
 .native-terminal-container::-webkit-scrollbar {
@@ -4608,6 +4619,8 @@ body {
   word-break: break-all;
   opacity: 0.95;
   transition: opacity 0.2s;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .terminal-line:hover {
@@ -4636,6 +4649,16 @@ body {
 /* Custom glow for terminal segments */
 .native-terminal-container span {
   text-shadow: 0 0 5px rgba(0, 242, 255, 0.1);
+}
+
+.native-terminal-container ::selection {
+  background: rgba(0, 242, 255, 0.3);
+  color: #ffffff;
+}
+
+.native-terminal-container ::-moz-selection {
+  background: rgba(0, 242, 255, 0.3);
+  color: #ffffff;
 }
 
 /* Nautilus-Style File Manager Extensions */
@@ -5484,3 +5507,221 @@ body {
   color: var(--accent-red);
 }
 
+
+/* ============================================================
+   Trymon Studio IDE Styles
+============================================================ */
+
+.ide-app-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: var(--window-bg);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  user-select: none;
+}
+
+/* Toolbar */
+.ide-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  background-color: var(--window-header);
+  border-bottom: 1px solid var(--window-border);
+  padding: 0 16px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+  z-index: 10;
+}
+
+.ide-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ide-toolbar-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e0e0e0;
+}
+
+.ide-toolbar-icon {
+  color: var(--accent-cyan, #00f2ff);
+}
+
+.ide-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ide-project-input-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ide-project-label {
+  font-size: 12px;
+  color: #999999;
+}
+
+.ide-project-input {
+  background-color: var(--os-bg);
+  border: 1px solid var(--window-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  width: 140px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.ide-project-input:focus {
+  outline: none;
+  border-color: var(--accent-blue, #0070f3);
+  box-shadow: 0 0 0 2px rgba(0, 112, 243, 0.3);
+}
+
+.ide-build-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background-color: var(--accent-blue, #0070f3);
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+
+.ide-build-btn:hover:not(:disabled) {
+  background-color: #005bb5;
+}
+
+.ide-build-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ide-build-btn:disabled {
+  background-color: #4d4d4d;
+  color: #888888;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Layout */
+.ide-layout {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* Sidebar */
+.ide-sidebar {
+  width: 200px;
+  background-color: var(--window-header);
+  border-right: 1px solid var(--window-border);
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 600px) {
+  .ide-sidebar {
+    display: none;
+  }
+}
+
+.ide-sidebar-header {
+  padding: 10px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #888888;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.ide-sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  font-size: 13px;
+  color: #cccccc;
+  cursor: pointer;
+  transition: background-color 0.1s, color 0.1s;
+  border-left: 3px solid transparent;
+}
+
+.ide-sidebar-item:hover {
+  background-color: var(--window-header-active);
+  color: var(--text-primary);
+}
+
+.ide-sidebar-item.active {
+  background-color: rgba(0, 112, 243, 0.15);
+  color: var(--text-primary);
+  border-left-color: var(--accent-blue, #0070f3);
+}
+
+.ide-sidebar-item-icon.ts {
+  color: #3178c6;
+}
+
+.ide-sidebar-item-icon.json {
+  color: #fbc02d;
+}
+
+/* Editor */
+.ide-editor-container {
+  flex: 1;
+  position: relative;
+  background-color: var(--window-bg);
+}
+
+/* Toast */
+.ide-toast-container {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.ide-toast {
+  background-color: var(--window-header-active);
+  color: var(--text-primary);
+  border-left: 4px solid var(--accent-cyan, #00f2ff);
+  padding: 12px 16px;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: slideInUp 0.3s cubic-bezier(0.16, 1, 0.3, 1), fadeOut 0.3s ease-in 3.7s forwards;
+}
+
+.ide-toast.error {
+  border-left-color: var(--accent-red, #ff7b72);
+}
+
+@keyframes slideInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

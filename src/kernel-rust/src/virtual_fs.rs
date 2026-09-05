@@ -413,7 +413,8 @@ impl VirtualFileSystem {
             (self.cwd.as_str(), partial)
         };
 
-        let files = self.list_directory(dir_path).ok()?;
+        let resolved_dir = self.resolve_path(dir_path).ok()?;
+        let files = self.list_directory(&resolved_dir).ok()?;
         let matches: Vec<&VirtualFile> = files
             .iter()
             .filter(|f| f.name.starts_with(file_prefix))
@@ -424,7 +425,13 @@ impl VirtualFileSystem {
             if matches[0].file_type == FileType::Directory {
                 name.push('/');
             }
-            Some(name[file_prefix.len()..].to_string())
+            if partial.contains('/') {
+                let last_slash = partial.rfind('/').unwrap();
+                let prefix = &partial[..last_slash + 1];
+                Some(format!("{}{}", prefix, name))
+            } else {
+                Some(name)
+            }
         } else {
             None
         }
@@ -672,11 +679,12 @@ impl VirtualFileSystem {
     /// Handles: ./, ../, ~, symlinks, redundant slashes
     pub fn resolve_path(&self, path: &str) -> Result<String> {
         let path = if path.starts_with('~') {
-            // Expand home directory
+            // Expand home directory — prefer /home/trymon, fall back to /root
             let home = self
                 .files
-                .get("/root")
-                .map(|_| "/root".to_string())
+                .get("/home/trymon")
+                .map(|_| "/home/trymon".to_string())
+                .or_else(|| self.files.get("/root").map(|_| "/root".to_string()))
                 .unwrap_or_else(|| "/".to_string());
             format!("{}{}", home, &path[1..])
         } else if path.starts_with('/') {

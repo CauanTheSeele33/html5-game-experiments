@@ -1,12 +1,12 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   Upload, Play, Package, Trash2, ChevronRight,
-  CheckCircle2, XCircle, Loader2, Download,
+  CheckCircle2, XCircle, Loader2,
   Terminal, Cpu, HardDrive, FileCode,
   Zap, Info, FileText, Save
 } from 'lucide-react';
 import { useKernelBinaries } from '../../interface/hooks/useKernelState';
-import type { BinaryInfo, TvmExecutionResult } from '../../interface/services/kernelService';
+import type { BinaryInfo, TemExecutionResult } from '../../interface/services/kernelService';
 import * as kernel from '../../interface/services/kernelService';
 
 // ──────────────────────────────────────────────────────────────
@@ -15,7 +15,7 @@ import * as kernel from '../../interface/services/kernelService';
 type CompileState = 'idle' | 'loading' | 'compiling' | 'ready' | 'error';
 
 interface BinaryEntry extends BinaryInfo {
-  packageId?: string;         // TVM package ID after compilation
+  packageId?: string;         // TEM package ID after compilation
   compileState: CompileState;
   compileError?: string;
   compiledFormat?: string;
@@ -23,7 +23,7 @@ interface BinaryEntry extends BinaryInfo {
 
 interface ExecutionOutput {
   binaryId: string;
-  result: TvmExecutionResult;
+  result: TemExecutionResult;
   timestamp: number;
 }
 
@@ -38,21 +38,15 @@ function formatBytes(bytes: number): string {
 
 function getFormatColor(format: string): string {
   const map: Record<string, string> = {
-    'ELF': '#f97316',
     'Trymon': '#00f2ff',
-    'ELF→Trymon': '#a78bfa',
-    'Unknown→Trymon': '#6b7280',
-    'deb': '#22c55e',
-    'rpm': '#ef4444',
-    'AppImage': '#f59e0b',
+    'LegacyLinux': '#6b7280',
+    'Legacy Linux (unsupported)': '#6b7280',
   };
   return map[format] || '#6b7280';
 }
 
 function getFormatIcon(format: string) {
   if (format.includes('Trymon')) return <Package size={13} />;
-  if (format === 'ELF') return <Cpu size={13} />;
-  if (format === 'deb' || format === 'rpm') return <Download size={13} />;
   return <FileCode size={13} />;
 }
 
@@ -80,12 +74,14 @@ function PipelineStep({ label, active, done, error }: {
 export default function BinariesApp({
   onDelete,
   onContextMenu,
+  onOpenNewWindow,
 }: {
   onDelete: (id: string) => void;
   onContextMenu?: (e: React.MouseEvent, items: any[]) => void;
   onUpload?: (f: File) => void;
   onExecute?: (f: BinaryInfo) => void;
   onInstall?: (f: BinaryInfo) => void;
+  onOpenNewWindow?: (appId: string, props: any) => void;
 }) {
   const { binaries } = useKernelBinaries();
 
@@ -132,14 +128,14 @@ export default function BinariesApp({
       const newEntry: BinaryEntry = { ...info, compileState: 'loading' };
       setEntries(prev => [...prev.filter(e => e.id !== info.id), newEntry]);
 
-      // 3. Compile to TVM
+      // 3. Compile/Install to TEM
       try {
-        console.log(`[BinariesApp] Starting compilation to TVM...`);
+        console.log(`[BinariesApp] Starting installation to TEM...`);
         setEntries(prev => prev.map(e => e.id === info.id ? { ...e, compileState: 'compiling' } : e));
 
         const { packageId, format } = await kernel.compileBinaryToTrymon(file);
 
-        console.log(`[BinariesApp] Compilation successful: ${format} -> ${packageId}`);
+        console.log(`[BinariesApp] Installation successful: ${format} -> ${packageId}`);
         setEntries(prev => prev.map(e =>
           e.id === info.id
             ? { ...e, compileState: 'ready', packageId, compiledFormat: format, format: format.includes('→') ? 'Trymon' : e.format }
@@ -147,7 +143,7 @@ export default function BinariesApp({
         ));
       } catch (err: any) {
         const errorMessage = err.message || String(err);
-        console.error(`[BinariesApp] Compilation failed:`, errorMessage);
+        console.error(`[BinariesApp] Installation failed:`, errorMessage);
         console.error(`[BinariesApp] Full error:`, err);
 
         setEntries(prev => prev.map(e =>
@@ -200,9 +196,20 @@ export default function BinariesApp({
   const handleExecute = useCallback((entry: BinaryEntry) => {
     if (!entry.packageId) return;
     try {
-      const result = kernel.executeTvmPackage(entry.packageId);
-      setExecutionOutput({ binaryId: entry.id, result, timestamp: Date.now() });
-      setSelected(entry.id);
+      if (onOpenNewWindow) {
+        // Register the process with the kernel to obtain a run token/PID,
+        // then open the runner window so it can report real metrics back.
+        const reg = kernel.runTrymonApp(entry.packageId);
+        // App is installed as /apps/[packageId]/app.trymon
+        onOpenNewWindow('trymon-runner', {
+          filePath: `/apps/${entry.packageId}/app.trymon`,
+          processPid: reg?.pid || reg?.run_token || undefined,
+        });
+      } else {
+        const result = kernel.executeTemPackage(entry.packageId);
+        setExecutionOutput({ binaryId: entry.id, result, timestamp: Date.now() });
+        setSelected(entry.id);
+      }
     } catch (e: any) {
       setExecutionOutput({
         binaryId: entry.id,
@@ -210,12 +217,12 @@ export default function BinariesApp({
         timestamp: Date.now(),
       });
     }
-  }, []);
+  }, [onOpenNewWindow]);
 
   // ── Install ──
   const handleInstall = useCallback((entry: BinaryEntry) => {
     if (!entry.packageId) return;
-    const appInfo = kernel.installTvmPackage(entry.packageId, entry.name);
+    const appInfo = kernel.installTemPackage(entry.packageId, entry.name);
     if (appInfo) {
       setInstallSuccess(`"${entry.name}" instalado com sucesso!`);
       setTimeout(() => setInstallSuccess(null), 3000);
@@ -226,7 +233,7 @@ export default function BinariesApp({
   // ── Download .trymon ──
   const handleDownload = useCallback((entry: BinaryEntry) => {
     if (!entry.packageId) return;
-    const success = kernel.downloadTvmPackage(entry.packageId, entry.name);
+    const success = kernel.downloadTemPackage(entry.packageId, entry.name);
     if (success) {
       setInstallSuccess(`"${entry.name}.trymon" baixado com sucesso!`);
       setTimeout(() => setInstallSuccess(null), 3000);
@@ -357,14 +364,14 @@ export default function BinariesApp({
                       />
                       <div className="bin-pipe-line" />
                       <PipelineStep
-                        label="Compilar"
+                        label="Instalar"
                         active={entry.compileState === 'compiling'}
                         done={entry.compileState === 'ready' || entry.compileState === 'error'}
                         error={entry.compileState === 'error'}
                       />
                       <div className="bin-pipe-line" />
                       <PipelineStep
-                        label="TVM Pronto"
+                        label="Pronto"
                         active={false}
                         done={entry.compileState === 'ready'}
                         error={entry.compileState === 'error'}
@@ -378,24 +385,17 @@ export default function BinariesApp({
                       <>
                         <button
                           className="bin-action-btn execute"
-                          title="Executar no TVM"
+                          title="Abrir App"
                           onClick={(e) => { e.stopPropagation(); handleExecute(entry); }}
                         >
                           <Play size={13} />
                         </button>
                         <button
                           className="bin-action-btn install"
-                          title="Instalar no OS"
+                          title="Registrar no Menu"
                           onClick={(e) => { e.stopPropagation(); handleInstall(entry); }}
                         >
                           <Package size={13} />
-                        </button>
-                        <button
-                          className="bin-action-btn download"
-                          title="Baixar .trymon"
-                          onClick={(e) => { e.stopPropagation(); handleDownload(entry); }}
-                        >
-                          <Save size={13} />
                         </button>
                       </>
                     )}
@@ -456,10 +456,10 @@ export default function BinariesApp({
 
               {/* Status */}
               <div className={`bin-detail-status ${selectedEntry.compileState}`}>
-                {selectedEntry.compileState === 'idle' && <><Info size={14} /> Aguardando compilação</>}
+                {selectedEntry.compileState === 'idle' && <><Info size={14} /> Aguardando instalação</>}
                 {selectedEntry.compileState === 'loading' && <><Loader2 size={14} className="spin" /> Carregando…</>}
-                {selectedEntry.compileState === 'compiling' && <><Loader2 size={14} className="spin" /> Convertendo para TVM…</>}
-                {selectedEntry.compileState === 'ready' && <><CheckCircle2 size={14} /> Pronto para execução</>}
+                {selectedEntry.compileState === 'compiling' && <><Loader2 size={14} className="spin" /> Instalando pacote TEM…</>}
+                {selectedEntry.compileState === 'ready' && <><CheckCircle2 size={14} /> Pronto para uso</>}
                 {selectedEntry.compileState === 'error' && (
                   <>
                     <XCircle size={14} />
@@ -482,21 +482,14 @@ export default function BinariesApp({
                     onClick={() => handleExecute(selectedEntry)}
                   >
                     <Play size={14} />
-                    Executar no TVM
+                    Abrir App
                   </button>
                   <button
                     className="bin-detail-btn install"
                     onClick={() => handleInstall(selectedEntry)}
                   >
                     <Package size={14} />
-                    Instalar no OS
-                  </button>
-                  <button
-                    className="bin-detail-btn download"
-                    onClick={() => handleDownload(selectedEntry)}
-                  >
-                    <Save size={14} />
-                    Baixar .trymon
+                    Registrar no Menu
                   </button>
                 </div>
               )}

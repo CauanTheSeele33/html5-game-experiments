@@ -1,5 +1,5 @@
 import type { V86State } from '../../wasm/v86-emulator';
-import { useTrymonApps, getTVMSandboxStatus, useKernelState } from '../../interface/hooks/useKernelState';
+import { useTrymonApps, tvmSandboxStatus, useKernelState } from '../../interface/hooks/useKernelState';
 
 export default function MonitorApp({ emulatorState }: { emulatorState: V86State }) {
   const { state: kernelState } = useKernelState();
@@ -14,8 +14,8 @@ export default function MonitorApp({ emulatorState }: { emulatorState: V86State 
   const trymonApps = useTrymonApps();
   const installedApps = trymonApps.apps.length;
 
-  // Get TVM stats
-  const tvmStats = getTVMSandboxStatus();
+  // Get TEM stats
+  const temStats = tvmSandboxStatus();
 
   return (
     <div className="monitor-window">
@@ -73,13 +73,13 @@ export default function MonitorApp({ emulatorState }: { emulatorState: V86State 
             </div>
             <div className={`status-item ${installedApps > 0 ? 'running' : 'stopped'}`}>
               <span className="status-dot" />
-              <span>TVM Engine</span>
+              <span>TEM Engine</span>
               <span className="status-text">{installedApps > 0 ? `${installedApps} apps` : 'Pronto'}</span>
             </div>
-            {tvmStats && (
+            {temStats && (
               <div className="status-item running">
                 <span className="status-dot" />
-                <span>TVM Sandbox</span>
+                <span>TEM Sandbox</span>
                 <span className="status-text">Ativo</span>
               </div>
             )}

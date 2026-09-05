@@ -602,7 +602,7 @@ export class V86Emulator {
 
   listTrymonApps(): any[] {
     try {
-      const appsJson = rust.kernel_trymon_list_apps();
+      const appsJson = rust.tem_list_apps();
       return JSON.parse(appsJson);
     } catch (err) {
       console.error('Failed to list Trymon apps:', err);
@@ -613,7 +613,7 @@ export class V86Emulator {
   async runTrymonApp(appId: string): Promise<ExecutionResult> {
     const startTime = Date.now();
     try {
-      const resultJson = rust.kernel_trymon_run_app(appId);
+      const resultJson = rust.tem_run_app(appId);
       const processInfo = JSON.parse(resultJson);
 
       return {
@@ -633,15 +633,9 @@ export class V86Emulator {
     }
   }
 
-  async installTrymonApp(binaryId: string): Promise<string | null> {
-    try {
-      const resultJson = rust.kernel_trymon_install(binaryId);
-      const appInfo = JSON.parse(resultJson);
-      return appInfo.id;
-    } catch (err) {
-      console.error('Failed to install Trymon app:', err);
-      return null;
-    }
+  async installTrymonApp(_binaryId: string): Promise<string | null> {
+    // Obsolete - use kernelService.loadTrymonPackage directly
+    return null;
   }
 
   exportVFS(): string | null {

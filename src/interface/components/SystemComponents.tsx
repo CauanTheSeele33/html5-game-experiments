@@ -184,6 +184,22 @@ export const VolumeControl = memo(function VolumeControl() {
     return <Volume2 size={16} />;
   };
 
+  // Broadcast volume changes to all iframes (IPC for Trymon OS Apps/Games)
+  useEffect(() => {
+    const iframes = document.querySelectorAll('iframe');
+    iframes.forEach(iframe => {
+      try {
+        iframe.contentWindow?.postMessage({ 
+          type: 'TRYMON_VOLUME_CHANGE', 
+          volume: volume / 100, // 0.0 to 1.0
+          muted: volume === 0
+        }, '*');
+      } catch (e) {
+        // Ignore cross-origin errors if any, postMessage handles it
+      }
+    });
+  }, [volume]);
+
   return (
     <div className="volume-control-wrapper">
       <button 

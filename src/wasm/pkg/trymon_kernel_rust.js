@@ -365,6 +365,25 @@ export function api_rename(src, dst) {
 }
 
 /**
+ * Report real metrics for an external (TEM) process from the JS runtime.
+ * This replaces fabricated numbers with observed truth for the hybrid model.
+ * @param {string} pid
+ * @param {number} cpu_usage
+ * @param {bigint} memory_usage
+ * @param {string} stdout_delta
+ */
+export function api_report_process_metrics(pid, cpu_usage, memory_usage, stdout_delta) {
+    const ptr0 = passStringToWasm0(pid, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(stdout_delta, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.api_report_process_metrics(ptr0, len0, cpu_usage, memory_usage, ptr1, len1);
+    if (ret[1]) {
+        throw takeFromExternrefTable0(ret[0]);
+    }
+}
+
+/**
  * Resolve a path (handles ./, ../, ~, symlinks)
  * @param {string} path
  * @returns {string}
@@ -563,7 +582,6 @@ export function api_write_to_pipe(pipe_id, data) {
 }
 
 /**
- * Execute a loaded binary
  * @param {string} binary_id
  * @returns {string}
  */
@@ -589,7 +607,6 @@ export function kernel_execute_binary(binary_id) {
 }
 
 /**
- * Export the current VFS state as a JSON string
  * @returns {string}
  */
 export function kernel_export_vfs() {
@@ -612,7 +629,6 @@ export function kernel_export_vfs() {
 }
 
 /**
- * Get terminal output from a process
  * @param {string} process_id
  * @returns {string}
  */
@@ -632,7 +648,6 @@ export function kernel_get_output(process_id) {
 }
 
 /**
- * Import a VFS state from a JSON string
  * @param {string} json
  */
 export function kernel_import_vfs(json) {
@@ -644,9 +659,6 @@ export function kernel_import_vfs(json) {
     }
 }
 
-/**
- * Initialize the TRYMON kernel
- */
 export function kernel_init() {
     const ret = wasm.kernel_init();
     if (ret[1]) {
@@ -655,7 +667,6 @@ export function kernel_init() {
 }
 
 /**
- * List all running processes
  * @returns {string}
  */
 export function kernel_list_processes() {
@@ -672,7 +683,6 @@ export function kernel_list_processes() {
 }
 
 /**
- * Load a binary file into the kernel
  * @param {string} name
  * @param {Uint8Array} data
  * @returns {string}
@@ -701,7 +711,6 @@ export function kernel_load_binary(name, data) {
 }
 
 /**
- * Send input to a process
  * @param {string} process_id
  * @param {string} input
  */
@@ -717,7 +726,6 @@ export function kernel_send_input(process_id, input) {
 }
 
 /**
- * Get kernel status
  * @returns {string}
  */
 export function kernel_status() {
@@ -734,7 +742,6 @@ export function kernel_status() {
 }
 
 /**
- * Stop a running process
  * @param {string} process_id
  */
 export function kernel_stop_process(process_id) {
@@ -747,28 +754,31 @@ export function kernel_stop_process(process_id) {
 }
 
 /**
- * Install a loaded .trymon package
- * @param {string} binary_id
+ * Install a native .trymon package
+ * @param {string} manifest_json
+ * @param {Uint8Array} zip_data
  * @returns {string}
  */
-export function kernel_trymon_install(binary_id) {
-    let deferred3_0;
-    let deferred3_1;
+export function tem_install_package(manifest_json, zip_data) {
+    let deferred4_0;
+    let deferred4_1;
     try {
-        const ptr0 = passStringToWasm0(binary_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const ptr0 = passStringToWasm0(manifest_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.kernel_trymon_install(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
+        const ptr1 = passArray8ToWasm0(zip_data, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.tem_install_package(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
         if (ret[3]) {
-            ptr2 = 0; len2 = 0;
+            ptr3 = 0; len3 = 0;
             throw takeFromExternrefTable0(ret[2]);
         }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
     } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
     }
 }
 
@@ -776,11 +786,11 @@ export function kernel_trymon_install(binary_id) {
  * List all installed Trymon apps
  * @returns {string}
  */
-export function kernel_trymon_list_apps() {
+export function tem_list_apps() {
     let deferred1_0;
     let deferred1_1;
     try {
-        const ret = wasm.kernel_trymon_list_apps();
+        const ret = wasm.tem_list_apps();
         deferred1_0 = ret[0];
         deferred1_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -794,13 +804,13 @@ export function kernel_trymon_list_apps() {
  * @param {string} app_id
  * @returns {string}
  */
-export function kernel_trymon_run_app(app_id) {
+export function tem_run_app(app_id) {
     let deferred3_0;
     let deferred3_1;
     try {
         const ptr0 = passStringToWasm0(app_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.kernel_trymon_run_app(ptr0, len0);
+        const ret = wasm.tem_run_app(ptr0, len0);
         var ptr2 = ret[0];
         var len2 = ret[1];
         if (ret[3]) {
@@ -812,195 +822,6 @@ export function kernel_trymon_run_app(app_id) {
         return getStringFromWasm0(ptr2, len2);
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Execute a .trymon package directly (Execute mode)
- * @param {string} binary_id
- * @returns {string}
- */
-export function trymon_execute_package(binary_id) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(binary_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.trymon_execute_package(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Install a TVM bytecode package (Install mode)
- * @param {string} package_id
- * @param {string} name
- * @returns {string}
- */
-export function trymon_install_tvm(package_id, name) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const ptr0 = passStringToWasm0(package_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.trymon_install_tvm(ptr0, len0, ptr1, len1);
-        var ptr3 = ret[0];
-        var len3 = ret[1];
-        if (ret[3]) {
-            ptr3 = 0; len3 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred4_0 = ptr3;
-        deferred4_1 = len3;
-        return getStringFromWasm0(ptr3, len3);
-    } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * Compile ELF binary to TVM bytecode
- * @param {Uint8Array} elf_data
- * @param {string} name
- * @returns {string}
- */
-export function tvm_compile_elf(elf_data, name) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const ptr0 = passArray8ToWasm0(elf_data, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.tvm_compile_elf(ptr0, len0, ptr1, len1);
-        var ptr3 = ret[0];
-        var len3 = ret[1];
-        if (ret[3]) {
-            ptr3 = 0; len3 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred4_0 = ptr3;
-        deferred4_1 = len3;
-        return getStringFromWasm0(ptr3, len3);
-    } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * Execute a loaded TVM package
- * @param {string} package_id
- * @returns {string}
- */
-export function tvm_execute(package_id) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(package_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.tvm_execute(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Export a loaded TVM package as .trymon binary data (returns base64)
- * @param {string} package_id
- * @returns {Uint8Array}
- */
-export function tvm_export_package(package_id) {
-    const ptr0 = passStringToWasm0(package_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.tvm_export_package(ptr0, len0);
-    if (ret[3]) {
-        throw takeFromExternrefTable0(ret[2]);
-    }
-    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    return v2;
-}
-
-/**
- * Initialize the TVM subsystem
- */
-export function tvm_init() {
-    const ret = wasm.tvm_init();
-    if (ret[1]) {
-        throw takeFromExternrefTable0(ret[0]);
-    }
-}
-
-/**
- * Check if TVM is initialized
- * @returns {boolean}
- */
-export function tvm_is_initialized() {
-    const ret = wasm.tvm_is_initialized();
-    return ret !== 0;
-}
-
-/**
- * Load a TVM bytecode package (.trymon format v2)
- * @param {Uint8Array} data
- * @returns {string}
- */
-export function tvm_load(data) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.tvm_load(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Get TVM sandbox status
- * @returns {string}
- */
-export function tvm_sandbox_status() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.tvm_sandbox_status();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
 }
 function __wbg_get_imports() {

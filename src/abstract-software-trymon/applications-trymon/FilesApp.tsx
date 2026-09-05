@@ -90,6 +90,13 @@ export default function FilesApp({
     }
   }, [activeTab?.currentPath, refreshKey, loadDirectory]);
 
+  useEffect(() => {
+    const unsubscribe = kernel.onVfsChange(() => {
+      setRefreshKey(prev => prev + 1);
+    });
+    return unsubscribe;
+  }, []);
+
   const refreshView = useCallback(() => {
     if (activeTab) {
       loadDirectory(activeTab.currentPath);

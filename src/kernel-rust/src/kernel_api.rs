@@ -418,6 +418,26 @@ pub fn api_kill_process(pid: &str) -> Result<(), JsValue> {
     kernel.processes.kill_process(pid).map_err(JsValue::from)
 }
 
+/// Report real metrics for an external (TEM) process from the JS runtime.
+/// This replaces fabricated numbers with observed truth for the hybrid model.
+#[wasm_bindgen]
+pub fn api_report_process_metrics(
+    pid: &str,
+    cpu_usage: f64,
+    memory_usage: u64,
+    stdout_delta: &str,
+) -> Result<(), JsValue> {
+    let mut k = KERNEL.lock();
+    let kernel = k
+        .as_mut()
+        .ok_or_else(|| JsValue::from_str("Kernel not initialized"))?;
+
+    kernel
+        .processes
+        .report_metrics(pid, cpu_usage, memory_usage, stdout_delta)
+        .map_err(JsValue::from)
+}
+
 /// Create a pipe between two processes
 #[wasm_bindgen]
 pub fn api_create_pipe(reader_pid: &str, writer_pid: &str) -> Result<String, JsValue> {
